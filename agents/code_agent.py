@@ -20,7 +20,7 @@ CACHE_DIR = BASE_DIR / ".cache" / "generations"
 TEMPLATE_DIR = BASE_DIR / "templates" / "php_base"
 
 # Bump when the prompt changes, so old cached answers are not reused.
-PROMPT_VERSION = "3"
+PROMPT_VERSION = "4"
 
 # Requests that should NOT get the PDO/MySQL template files.
 NO_TEMPLATE_PATTERN = re.compile(
@@ -82,9 +82,15 @@ write them, just use them):
     Database::debug(): bool       true when APP_DEBUG is on
 - .env.example         the variables above.
 
+Database::connection() throws a PDOException (with a message that is
+safe to show) when MySQL cannot be reached: call it inside
+try { ... } catch (PDOException $e) { ... }.
+
 Load it with require_once and the correct relative path to
-src/Database.php (for example
-require_once __DIR__ . '/../src/Database.php'; from a file in public/).
+src/Database.php. __DIR__ is the folder of the file that contains the
+require line, not of the page that includes it. From a file in
+public/ or includes/ (one level below the project root) the path is
+require_once __DIR__ . '/../src/Database.php'; never '/../../src/'.
 Inside a namespace call \\Database::connection().
 Never create another database connection class or config file.
 The database name comes from DB_NAME; in schema.sql create and USE a

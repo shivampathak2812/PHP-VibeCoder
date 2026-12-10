@@ -12,7 +12,9 @@ The application is built with Streamlit and uses Google Gemini for generation an
 - Browse generated project files in a workspace view.
 - Explain an existing PHP project, including its structure and code flow.
 - Refactor a selected PHP file while preserving its intended behavior.
-- Check every PHP file with PHP's built-in syntax validator.
+- Check every PHP file with PHP's built-in syntax validator, and check that
+  every `__DIR__` require/include points to a file that exists (wrong
+  relative paths are repaired automatically, without an AI call).
 - Send syntax failures to a debugging agent and retry validation up to three times.
 - Keep generated projects in `generated_projects/` for later review.
 
@@ -52,7 +54,7 @@ PHP syntax validation -> debug failures -> validate again
 ├── agents/                  AI agents and project workflow
 │   ├── code_agent.py        Generates PHP code with Gemini and RAG
 │   ├── vibe_coder.py        Coordinates generation, testing, and retries
-│   ├── php_tester.py        Runs `php -l` on PHP files
+│   ├── php_tester.py        Runs `php -l` and checks require/include paths
 │   ├── debug_agent.py       Repairs files with syntax errors
 │   ├── project_analyzer.py  Extracts PHP project structure and symbols
 │   ├── code_understanding_agent.py

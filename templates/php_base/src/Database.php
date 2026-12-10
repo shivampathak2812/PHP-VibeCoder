@@ -8,6 +8,10 @@ declare(strict_types=1);
  * Usage:
  *   require_once __DIR__ . '/../src/Database.php';
  *   $pdo = Database::connection();
+ *
+ * When MySQL cannot be reached, connection() throws a PDOException
+ * whose message is safe to show (details only when APP_DEBUG is on),
+ * so callers handle it with catch (PDOException $e).
  */
 final class Database
 {
@@ -38,10 +42,12 @@ final class Database
         } catch (PDOException $e) {
             error_log('Database connection failed: ' . $e->getMessage());
 
-            throw new RuntimeException(
+            throw new PDOException(
                 $config['debug']
                     ? 'Database connection failed: ' . $e->getMessage()
-                    : 'Database connection failed.'
+                    : 'Database connection failed.',
+                0,
+                $e
             );
         }
 
