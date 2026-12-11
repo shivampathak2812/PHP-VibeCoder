@@ -18,6 +18,17 @@ The application is built with Streamlit and uses Google Gemini for generation an
 - Send syntax failures to a debugging agent and retry validation up to three times.
 - Keep generated projects in `generated_projects/` for later review.
 
+## Running a generated project on XAMPP
+
+1. Copy the generated project folder into `htdocs` (for example `D:\xampp\htdocs\my-app`).
+2. Start **Apache** and **MySQL** in the XAMPP Control Panel.
+3. Open `http://localhost/my-app/`.
+
+No SQL import is needed: on the first request the provided `Database` class creates the
+database from the project's `schema.sql` when it does not exist yet (or has no tables).
+Set `DB_AUTO_SCHEMA=false` to turn this off. Projects whose pages live in `public/` get a
+root `index.php` that forwards to `public/index.php`, so the folder URL opens the app.
+
 ## How the workflow works
 
 ```text
