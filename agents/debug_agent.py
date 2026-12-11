@@ -264,7 +264,8 @@ CURRENT CODE:
         prompt = f"""
 You are an expert PHP 8.x debugging agent.
 
-PHP syntax validation (php -l) failed for the files below.
+PHP validation (php -l syntax check and require/include paths)
+failed for the files below.
 Fix every file: keep the original functionality, use valid
 PHP 8.x syntax and make no unrelated changes.
 
@@ -340,8 +341,8 @@ FILE: path/of/file.php
             )
 
         prompt = f"""
-You are an expert PHP 8.x debugging agent. php -l found syntax errors
-in the files below (shown with line numbers). Fix them with the
+You are an expert PHP 8.x debugging agent. PHP validation found
+errors (syntax or require/include paths) in the files below (shown with line numbers). Fix them with the
 smallest possible change; keep the functionality.
 
 {chr(10).join(sections)}

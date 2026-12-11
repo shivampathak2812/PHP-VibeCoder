@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from agents.code_agent import PHPCodeAgent
-from agents.php_tester import PHPTester
+from agents.php_tester import PHPTester, fix_include_paths
 from agents.debug_agent import PHPDebugAgent, local_fix
 
 
@@ -77,8 +77,9 @@ class PHPVibeCoder:
 
     def debug_project(self, report):
         """
-        Fix files that failed php -l, cheapest step first:
-        1. local fixes with no AI (BOM, leftover ``` fences, <?php tag)
+        Fix files that failed the PHP checks, cheapest step first:
+        1. local fixes with no AI (BOM, leftover ``` fences, <?php tag,
+           require/include paths that point to a missing file)
         2. one AI request that returns only the changed lines (patch)
         3. one AI request that returns whole files (fallback)
         """
@@ -117,10 +118,15 @@ class PHPVibeCoder:
             fixed = local_fix(code)
 
             if fixed != code:
-
                 path.write_text(fixed, encoding="utf-8")
 
-                retest = self.php_tester.test_file(path)
+            paths_fixed = fix_include_paths(path, report["project_dir"])
+
+            if fixed != code or paths_fixed:
+
+                retest = self.php_tester.test_file(
+                    path, report["project_dir"]
+                )
 
                 if retest["status"] == "PASS":
                     print(f"Fixed locally (no AI): {path}")
