@@ -12,4 +12,6 @@ return [
     'pass'    => getenv('DB_PASS') ?: '',
     'charset' => 'utf8mb4',
     'debug'   => filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOLEAN),
+    // Create the database from schema.sql on first run (local setup)
+    'auto_schema' => filter_var(getenv('DB_AUTO_SCHEMA') ?: 'true', FILTER_VALIDATE_BOOLEAN),
 ];

@@ -20,7 +20,7 @@ CACHE_DIR = BASE_DIR / ".cache" / "generations"
 TEMPLATE_DIR = BASE_DIR / "templates" / "php_base"
 
 # Bump when the prompt changes, so old cached answers are not reused.
-PROMPT_VERSION = "4"
+PROMPT_VERSION = "5"
 
 # Requests that should NOT get the PDO/MySQL template files.
 NO_TEMPLATE_PATTERN = re.compile(
@@ -96,6 +96,10 @@ Never create another database connection class or config file.
 The database name comes from DB_NAME; in schema.sql create and USE a
 database named after the project (lowercase, underscores), e.g.
 CREATE DATABASE IF NOT EXISTS crm_app; USE crm_app;
+Database::connection() imports schema.sql automatically the first time
+(when the database does not exist yet), so SETUP must NOT ask the user
+to import SQL. SETUP for XAMPP: copy the project folder into htdocs,
+start Apache and MySQL, open http://localhost/<project-folder>/.
 """
 
 OUTPUT_FORMAT = """
@@ -172,6 +176,26 @@ def schema_database_name(project_dir):
             return match.group(1)
 
     return None
+
+
+ROOT_REDIRECT = """<?php
+// Opens the app when you visit http://localhost/<project-folder>/
+header('Location: public/index.php');
+exit;
+"""
+
+
+def _add_root_redirect(project_dir):
+    """
+    Projects with their pages in public/ show a bare file list at
+    http://localhost/<folder>/ on XAMPP. Add an index.php in the project
+    root that forwards to public/index.php (only if none exists).
+    """
+
+    root = Path(project_dir)
+
+    if (root / "public" / "index.php").is_file() and not (root / "index.php").exists():
+        (root / "index.php").write_text(ROOT_REDIRECT, encoding="utf-8")
 
 
 def _file_mentions_template(project_dir):
@@ -392,6 +416,8 @@ input. Do not ignore it.
         generated code uses them. A file the model wrote itself is
         kept, because the rest of its code was written for it.
         """
+
+        _add_root_redirect(project_dir)
 
         if not self.use_templates(requirement) or not TEMPLATE_DIR.is_dir():
             return

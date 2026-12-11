@@ -37,6 +37,11 @@ Error handling
   real message to error_log(), and show users only a generic message.
 - Show detailed error messages only when an APP_DEBUG environment
   variable is true. Never echo $e->getMessage() to users otherwise.
+- Never leave a page empty without explanation: when the database
+  cannot be reached show "Could not connect to the database. Start
+  MySQL (XAMPP Control Panel) and reload."; when a query returns no
+  rows show a friendly "No ... yet" message instead of an empty list
+  or an empty form.
 
 Configuration
 - Read database settings and APP_DEBUG from environment variables
