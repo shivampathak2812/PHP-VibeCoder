@@ -65,7 +65,7 @@ PHP syntax validation -> debug failures -> validate again
 ├── agents/                  AI agents and project workflow
 │   ├── code_agent.py        Generates PHP code with Gemini and RAG
 │   ├── vibe_coder.py        Coordinates generation, testing, and retries
-│   ├── php_tester.py        Runs `php -l` and checks require/include paths
+│   ├── php_tester.py        Runs `php -l`, checks include paths, repeated SQL placeholders, CSRF resets
 │   ├── debug_agent.py       Repairs files with syntax errors
 │   ├── project_analyzer.py  Extracts PHP project structure and symbols
 │   ├── code_understanding_agent.py

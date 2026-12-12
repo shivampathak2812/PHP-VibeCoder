@@ -20,7 +20,7 @@ CACHE_DIR = BASE_DIR / ".cache" / "generations"
 TEMPLATE_DIR = BASE_DIR / "templates" / "php_base"
 
 # Bump when the prompt changes, so old cached answers are not reused.
-PROMPT_VERSION = "5"
+PROMPT_VERSION = "6"
 
 # Requests that should NOT get the PDO/MySQL template files.
 NO_TEMPLATE_PATTERN = re.compile(

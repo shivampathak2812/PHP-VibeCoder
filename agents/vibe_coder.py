@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from agents.code_agent import PHPCodeAgent
-from agents.php_tester import PHPTester, fix_include_paths
+from agents.php_tester import PHPTester, fix_include_paths, fix_sql_and_csrf
 from agents.debug_agent import PHPDebugAgent, local_fix
 
 
@@ -79,7 +79,9 @@ class PHPVibeCoder:
         """
         Fix files that failed the PHP checks, cheapest step first:
         1. local fixes with no AI (BOM, leftover ``` fences, <?php tag,
-           require/include paths that point to a missing file)
+           require/include paths that point to a missing file, a
+           :placeholder used twice in one query, a CSRF token that is
+           recreated on every request)
         2. one AI request that returns only the changed lines (patch)
         3. one AI request that returns whole files (fallback)
         """
@@ -121,6 +123,7 @@ class PHPVibeCoder:
                 path.write_text(fixed, encoding="utf-8")
 
             paths_fixed = fix_include_paths(path, report["project_dir"])
+            paths_fixed = fix_sql_and_csrf(path) or paths_fixed
 
             if fixed != code or paths_fixed:
 

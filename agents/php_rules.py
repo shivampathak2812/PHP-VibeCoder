@@ -17,9 +17,14 @@ Security
 - Escape all output with htmlspecialchars($value, ENT_QUOTES, 'UTF-8').
 - Use password_hash() / password_verify() for passwords and CSRF tokens
   for state-changing forms.
+- Create the CSRF token once per session, never on every request:
+  if (empty($_SESSION['csrf_token'])) { $_SESSION['csrf_token'] =
+  bin2hex(random_bytes(32)); }  Overwriting it at the top of the page
+  makes every form post fail with "Invalid CSRF token".
 - Prepared statements are REAL (PDO emulation is off): a named
   placeholder may appear only ONCE in a query. For the same value in
-  several places use different names (:q1, :q2, :q3). Bind LIMIT and
+  several places use different names (:q1, :q2, :q3), e.g.
+  WHERE (:e1 <> '' AND email = :e2) with ':e1' => $email, ':e2' => $email. Bind LIMIT and
   OFFSET with PDO::PARAM_INT.
 - Values read from the database can be NULL: use ($row['x'] ?? '')
   before passing them to string functions or htmlspecialchars().

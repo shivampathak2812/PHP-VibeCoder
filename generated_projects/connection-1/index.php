@@ -17,11 +17,11 @@ try {
         $stmt = $pdo->prepare(
             'SELECT id, username, email, role, created_at 
              FROM users 
-             WHERE username LIKE :query OR role LIKE :query 
+             WHERE username LIKE :query1 OR role LIKE :query2 
              ORDER BY id ASC'
         );
         $wildcard = '%' . $searchQuery . '%';
-        $stmt->execute([':query' => $wildcard]);
+        $stmt->execute([':query1' => $wildcard, ':query2' => $wildcard]);
         $searchResults = $stmt->fetchAll();
     } else {
         $stmt = $pdo->query('SELECT id, username, email, role, created_at FROM users ORDER BY id ASC');

@@ -117,6 +117,141 @@ def fix_include_paths(file_path, project_dir):
     return True
 
 
+# PHP string literals ('...' or "...") that hold an SQL statement.
+STRING_PATTERN = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"", re.S)
+SQL_WORDS = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|REPLACE)\b", re.I)
+# :name placeholders (not ::static calls, not times like 10:30)
+PLACEHOLDER = re.compile(r"(?<![:\w]):([A-Za-z_]\w*)")
+
+# CSRF token written at the top level of a page without a check, so a
+# new token replaces the old one on every request and every form post
+# fails with "Invalid CSRF token".
+CSRF_RESET = re.compile(
+    r"^(?P<stmt>\$_SESSION\[(?P<q>['\"])(?P<key>csrf\w*)(?P=q)\]\s*=\s*[^;\n]+;)",
+    re.M | re.I,
+)
+
+
+def _line(code, pos):
+    return code.count("\n", 0, pos) + 1
+
+
+def find_repeated_placeholders(code):
+    """
+    SQL strings that use the same :name placeholder more than once.
+    PDO with real prepared statements (emulation off) stops with
+    "SQLSTATE[HY093]: Invalid parameter number" when the query runs;
+    php -l does not notice. Returns [{line, names}].
+    """
+
+    problems = []
+
+    for match in STRING_PATTERN.finditer(code):
+        text = match.group(0)[1:-1]
+
+        if not SQL_WORDS.search(text):
+            continue
+
+        names = PLACEHOLDER.findall(text)
+        repeated = sorted({name for name in names if names.count(name) > 1})
+
+        if repeated:
+            problems.append({"line": _line(code, match.start()), "names": repeated})
+
+    return problems
+
+
+def find_csrf_resets(code):
+    """Top-level lines that overwrite the CSRF token on every request."""
+
+    return [
+        {"line": _line(code, match.start()), "statement": match.group("stmt")}
+        for match in CSRF_RESET.finditer(code)
+    ]
+
+
+def fix_csrf_resets(code):
+    """Create the CSRF token only when the session has none yet."""
+
+    def replace(match):
+        q, key = match.group("q"), match.group("key")
+        return f"if (empty($_SESSION[{q}{key}{q}])) {{ {match.group('stmt')} }}"
+
+    return CSRF_RESET.sub(replace, code)
+
+
+def fix_repeated_placeholders(code):
+    """
+    Renames a repeated placeholder (:e used twice -> :e1, :e2) and adds
+    the matching keys to the execute() array, when the file binds that
+    name in exactly one place (':e' => $email). Anything less clear is
+    left for the AI debug step.
+    """
+
+    for problem in find_repeated_placeholders(code):
+        for name in problem["names"]:
+
+            key = re.compile(
+                r"(?P<q>['\"]):?" + re.escape(name) + r"(?P=q)\s*=>\s*(?P<value>[^,\n\]]+?)\s*(?P<end>,|(?=\s*\]))"
+            )
+            keys = list(key.finditer(code))
+
+            strings = [
+                m for m in STRING_PATTERN.finditer(code)
+                if SQL_WORDS.search(m.group(0))
+                and PLACEHOLDER.findall(m.group(0)).count(name) > 1
+            ]
+
+            if len(keys) != 1 or len(strings) != 1:
+                continue
+
+            sql = strings[0]
+            count = [0]
+
+            def number(m):
+                if m.group(1) != name:
+                    return m.group(0)
+                count[0] += 1
+                return f":{name}{count[0]}"
+
+            new_sql = PLACEHOLDER.sub(number, sql.group(0))
+            value = keys[0].group("value")
+            q = keys[0].group("q")
+            new_keys = ", ".join(
+                f"{q}:{name}{i}{q} => {value}" for i in range(1, count[0] + 1)
+            ) + keys[0].group("end")
+
+            # Replace the later match first so positions stay valid
+            edits = sorted(
+                [(sql.start(), sql.end(), new_sql),
+                 (keys[0].start(), keys[0].end(), new_keys)],
+                reverse=True,
+            )
+            for start, end, text in edits:
+                code = code[:start] + text + code[end:]
+
+    return code
+
+
+def fix_sql_and_csrf(file_path):
+    """Applies the two local fixes above. Returns True if changed."""
+
+    path = Path(file_path)
+
+    try:
+        code = path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+    fixed = fix_csrf_resets(fix_repeated_placeholders(code))
+
+    if fixed == code:
+        return False
+
+    path.write_text(fixed, encoding="utf-8")
+    return True
+
+
 class PHPTester:
     def __init__(self, php_executable="php"):
         self.php_executable = php_executable
@@ -131,8 +266,10 @@ class PHPTester:
 
     def test_file(self, file_path, project_dir=None):
         """
-        php -l (syntax) and, when the syntax is fine, a check that
-        every __DIR__ require/include points to an existing file.
+        php -l (syntax) and, when the syntax is fine, checks that php -l
+        cannot see: every __DIR__ require/include points to an existing
+        file, no SQL string repeats a :placeholder, and the CSRF token
+        is not recreated on every request.
         """
 
         result = self._lint_file(file_path)
@@ -144,8 +281,9 @@ class PHPTester:
 
         missing = find_missing_includes(file_path, root)
 
+        errors = []
+
         if missing:
-            errors = []
             for item in missing:
                 where = (
                     "outside the project folder"
@@ -158,6 +296,32 @@ class PHPTester:
                     f"of this file; fix the relative path. "
                     f"on line {item['line']}"
                 )
+
+        try:
+            code = Path(file_path).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            code = ""
+
+        for item in find_repeated_placeholders(code):
+            names = ", ".join(f":{name}" for name in item["names"])
+            errors.append(
+                f"PHP Fatal error: SQLSTATE[HY093]: Invalid parameter number. "
+                f"The query uses {names} more than once; with real prepared "
+                f"statements each placeholder may appear only once. Use "
+                f"different names (e.g. :{item['names'][0]}1, "
+                f":{item['names'][0]}2) and bind each in execute(). "
+                f"on line {item['line']}"
+            )
+
+        for item in find_csrf_resets(code):
+            errors.append(
+                f"Logic error: {item['statement']} creates a new CSRF token on "
+                f"every request, so every form post fails with an invalid "
+                f"token. Create it only when empty: if (empty($_SESSION[...])) "
+                f"{{ ... }}. on line {item['line']}"
+            )
+
+        if errors:
             return {
                 "file": str(file_path),
                 "status": "FAIL",
