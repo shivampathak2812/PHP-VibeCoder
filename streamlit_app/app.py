@@ -859,14 +859,15 @@ st.markdown(
     """
     <style>
     :root {--vc-brand:#4f46e5; --vc-brand-2:#7c3aed; --vc-ink:#0f172a;
-           --vc-muted:#64748b; --vc-line:#e3e6ee; --vc-soft:#eef0fd;}
+           --vc-muted:#64748b; --vc-line:#e3e6ee; --vc-soft:#eef0fd;
+           --vc-surface:#ffffff; --vc-page:#ffffff;}
 
     /* Page: soft glow behind the content */
     [data-testid="stAppViewContainer"] > .main, .stMain {
         background:
           radial-gradient(900px 420px at 50% -120px, rgba(99,102,241,.13), transparent 70%),
           radial-gradient(600px 300px at 100% 0, rgba(168,85,247,.08), transparent 70%),
-          #ffffff;}
+          var(--vc-page);}
     [data-testid="stHeader"] {background:rgba(255,255,255,.78);
                backdrop-filter:saturate(180%) blur(10px);}
 
@@ -895,7 +896,7 @@ st.markdown(
     .vc-group {font-size:.68rem; font-weight:700; text-transform:uppercase;
                letter-spacing:.09em; color:#94a3b8; margin:.9rem 0 .15rem .4rem;}
     .vc-badge {display:inline-flex; align-items:center; gap:6px;
-               border:1px solid var(--vc-line); background:#fff;
+               border:1px solid var(--vc-line); background:var(--vc-surface);
                border-radius:999px; padding:.25rem .7rem; font-size:.76rem;
                font-weight:600; color:#334155;
                box-shadow:0 1px 2px rgba(15,23,42,.05);}
@@ -905,12 +906,15 @@ st.markdown(
         border:0; font-weight:600; box-shadow:0 10px 22px -12px rgba(79,70,229,.8);}
     .st-key-new_project_button button:hover {filter:brightness(1.07);}
 
+    .st-key-theme_toggle {display:flex; justify-content:flex-end;}
+    .st-key-theme_toggle label p {font-size:1rem;}
+
     /* History list: compact, left aligned rows. */
     .st-key-history_list button {justify-content:flex-start;
                padding:.32rem .6rem; min-height:2.05rem; width:100%;
                border:1px solid transparent; background:transparent;
                color:#334155; transition:background .15s, border-color .15s;}
-    .st-key-history_list button:hover {background:#fff;
+    .st-key-history_list button:hover {background:var(--vc-surface);
                border-color:var(--vc-line); color:var(--vc-ink);
                box-shadow:0 1px 2px rgba(15,23,42,.05);}
     .st-key-history_list button[kind="primary"],
@@ -932,7 +936,7 @@ st.markdown(
                box-shadow:0 18px 40px -16px rgba(79,70,229,.75);}
     .vc-pill {display:inline-flex; align-items:center; gap:8px;
                padding:.3rem .8rem .3rem .45rem; border-radius:999px;
-               background:#fff; border:1px solid var(--vc-line);
+               background:var(--vc-surface); border:1px solid var(--vc-line);
                font-size:.8rem; font-weight:600; color:#475569;
                box-shadow:0 1px 2px rgba(15,23,42,.05); margin-bottom:.7rem;}
     .vc-pill span {background:var(--vc-soft); color:var(--vc-brand);
@@ -948,7 +952,7 @@ st.markdown(
     .st-key-example_chips button {height:100%; min-height:4.4rem;
                justify-content:flex-start; align-items:flex-start;
                text-align:left; border-radius:14px; padding:.7rem .95rem;
-               background:#fff; border:1px solid var(--vc-line);
+               background:var(--vc-surface); border:1px solid var(--vc-line);
                box-shadow:0 1px 2px rgba(15,23,42,.04), 0 8px 24px -18px rgba(15,23,42,.25);
                transition:transform .18s, box-shadow .18s, border-color .18s;}
     .st-key-example_chips button:hover {transform:translateY(-2px);
@@ -980,13 +984,13 @@ st.markdown(
     /* Chat input: floating card */
     [data-testid="stChatInput"] > div, [data-testid="stChatInput"] {
                border-radius:16px;}
-    [data-testid="stChatInput"] {background:#fff;
+    [data-testid="stChatInput"] {background:var(--vc-surface);
                border:1px solid var(--vc-line);
                box-shadow:0 12px 32px -18px rgba(15,23,42,.35);}
     [data-testid="stChatInput"]:focus-within {border-color:#a5b4fc;
                box-shadow:0 0 0 4px rgba(99,102,241,.12), 0 12px 32px -18px rgba(15,23,42,.35);}
     [data-testid="stChatInput"] > div, [data-testid="stChatInput"] textarea {
-               background:#fff;}
+               background:var(--vc-surface);}
     [data-testid="stBottom"] > div, [data-testid="stBottomBlockContainer"] {
                background:transparent;}
 
@@ -997,7 +1001,7 @@ st.markdown(
 
     /* Code blocks and expanders */
     [data-testid="stCode"] pre, .stCodeBlock pre {border-radius:12px;}
-    [data-testid="stExpander"] details {border-radius:12px; background:#fff;}
+    [data-testid="stExpander"] details {border-radius:12px; background:var(--vc-surface);}
 
 
     /* Thinking line: rotating words + running timer (pure CSS) */
@@ -1041,15 +1045,161 @@ st.markdown(
 )
 
 
+DARK_MODE_CSS = """
+<style>
+:root {--vc-ink:#e7e9f3; --vc-muted:#99a2b6; --vc-line:#272c3d;
+       --vc-soft:#22264a; --vc-surface:#161a26; --vc-page:#0d1017;}
+.stApp, [data-testid="stAppViewContainer"] {background:var(--vc-page); color:var(--vc-ink);}
+[data-testid="stAppViewContainer"] > .main, .stMain {
+    background:
+      radial-gradient(900px 420px at 50% -120px, rgba(99,102,241,.22), transparent 70%),
+      radial-gradient(600px 300px at 100% 0, rgba(168,85,247,.14), transparent 70%),
+      var(--vc-page);}
+[data-testid="stHeader"] {background:rgba(13,16,23,.78);}
+[data-testid="stHeader"] button, [data-testid="stHeader"] a,
+[data-testid="stToolbar"] * {color:var(--vc-ink);}
+[data-testid="stSidebar"], [data-testid="stSidebar"] > div {background:#11141d;}
+[data-testid="stSidebar"] {border-right-color:var(--vc-line);}
+
+[data-testid="stMarkdownContainer"], [data-testid="stMarkdownContainer"] p,
+[data-testid="stMarkdownContainer"] li, [data-testid="stMarkdownContainer"] h1,
+[data-testid="stMarkdownContainer"] h2, [data-testid="stMarkdownContainer"] h3,
+[data-testid="stMarkdownContainer"] h4, [data-testid="stMarkdownContainer"] strong,
+[data-testid="stMarkdownContainer"] td, [data-testid="stMarkdownContainer"] th,
+[data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p,
+label, [data-testid="stHeading"], h1, h2, h3, h4 {color:var(--vc-ink);}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {color:var(--vc-muted);}
+[data-testid="stMarkdownContainer"] a {color:#a5b4fc;}
+[data-testid="stMarkdownContainer"] table, [data-testid="stMarkdownContainer"] td,
+[data-testid="stMarkdownContainer"] th {border-color:var(--vc-line);}
+[data-testid="stMarkdownContainer"] code {background:#1d2233; color:#e9d5ff;}
+hr {border-color:var(--vc-line);}
+
+/* Home */
+.vc-hero h1 {color:var(--vc-ink);}
+.vc-hero h1 em {color:transparent;
+    background:linear-gradient(100deg,#818cf8,#a78bfa 60%,#f472b6);
+    -webkit-background-clip:text; background-clip:text;}
+.vc-hero p {color:var(--vc-muted);}
+.vc-pill {color:#c7cbe0; box-shadow:none;}
+.vc-pill span {background:var(--vc-soft); color:#a5b4fc;}
+.vc-brand, .vc-brand div {color:var(--vc-ink);}
+.vc-badge {color:#c7cbe0; box-shadow:none;}
+.st-key-example_chips button {box-shadow:0 1px 0 rgba(255,255,255,.02), 0 10px 30px -20px rgba(0,0,0,.9);}
+.st-key-example_chips button p {color:#dde1ee;}
+.st-key-example_chips button p strong {color:#a5b4fc;}
+.st-key-example_chips button:hover {border-color:#4f46e5;
+    box-shadow:0 14px 34px -18px rgba(99,102,241,.6);}
+
+/* Sidebar history */
+.st-key-history_list button {color:#c3c8d8;}
+.st-key-history_list button:hover {color:var(--vc-ink); box-shadow:none;}
+.st-key-history_list button[kind="primary"],
+.st-key-history_list button[data-testid="stBaseButton-primary"] {
+    background:var(--vc-soft); color:#c7d2fe; border-color:#34397a;}
+.vc-group {color:#6b7488;}
+
+/* Inputs, selects, buttons */
+[data-baseweb="input"], [data-baseweb="input"] > div, [data-baseweb="base-input"],
+[data-baseweb="textarea"], [data-baseweb="select"] > div,
+.stTextInput input, .stTextArea textarea, [data-testid="stChatInputTextArea"],
+[data-testid="stChatInput"] textarea {
+    background:var(--vc-surface) !important; color:var(--vc-ink) !important;
+    border-color:var(--vc-line) !important;}
+input::placeholder, textarea::placeholder {color:#6b7488 !important;}
+[data-testid="stChatInput"] {box-shadow:0 14px 34px -18px rgba(0,0,0,.9);}
+[data-testid="stChatInput"] button {background:#262b3d; color:var(--vc-ink);}
+[data-testid="stBaseButton-secondary"], button[kind="secondary"],
+[data-testid="stDownloadButton"] button[kind="secondary"],
+[data-testid="stPopover"] button {
+    background:var(--vc-surface); color:var(--vc-ink);
+    border-color:var(--vc-line) !important;}
+[data-testid="stTextInputRootElement"] {background:var(--vc-surface) !important;
+    border-color:var(--vc-line) !important;}
+[data-testid="stSelectbox"] div {background-color:var(--vc-surface) !important;
+    border-color:var(--vc-line) !important; color:var(--vc-ink);}
+[data-testid="stSelectbox"] svg {fill:var(--vc-muted);}
+[data-testid="stChatInput"], [data-testid="stChatInput"] > div {
+    border-color:var(--vc-line) !important;}
+[data-testid="stRadioOption"]:not(:has(input:checked)) > div > div:first-child,
+[data-testid="stRadioOption"]:not(:has(input:checked)) > div > div:first-child > div {
+    background-color:#232838 !important; border-color:#3a4058 !important;}
+[data-testid="stSidebar"], [data-testid="stSidebarContent"] {
+    border-right:1px solid var(--vc-line) !important; box-shadow:none !important;}
+[data-testid="stSidebarResizeHandle"], [data-testid="stSidebarResizeHandle"] *,
+[data-testid="stSidebarResizeHandle"]::before, [data-testid="stSidebarResizeHandle"]::after {
+    background:transparent !important; border-color:transparent !important;
+    box-shadow:none !important;}
+[data-testid="stCaptionContainer"] code {background:#1d2233; color:#c7cbe0;}
+[data-baseweb="tooltip"], [data-baseweb="tooltip"] div, [data-testid="stTooltipContent"] {
+    background:#1d2233 !important; color:var(--vc-ink) !important;}
+[data-testid="stBaseButton-secondary"]:hover, button[kind="secondary"]:hover {
+    border-color:#6366f1; color:#c7d2fe;}
+[data-baseweb="popover"] ul, [data-baseweb="popover"] li,
+[data-baseweb="menu"], [role="listbox"] {background:var(--vc-surface); color:var(--vc-ink);}
+[data-baseweb="popover"] li:hover {background:#22273a;}
+
+/* Chat, expanders, alerts, code */
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) {
+    background:var(--vc-soft); border-color:#30356b;}
+[data-testid="stChatMessageAvatarUser"], [data-testid="stChatMessageAvatarAssistant"] {
+    background:#1d2233;}
+[data-testid="stExpander"] details, [data-testid="stExpanderDetails"] {
+    border-color:var(--vc-line) !important;}
+[data-testid="stExpander"] summary, [data-testid="stExpander"] summary * {color:var(--vc-ink);}
+[data-testid="stExpander"] summary:hover {background:#1b2030;}
+[data-testid="stAlert"] > div, [data-testid="stAlertContainer"] {
+    background:rgba(99,102,241,.14); color:#dbe0ff;}
+[data-testid="stAlert"] p {color:#dbe0ff;}
+[data-testid="stCode"] pre, [data-testid="stCode"] > div, .stCodeBlock pre, pre {
+    background:#0f1320 !important; border-color:var(--vc-line);}
+[data-testid="stCode"] pre {border:1px solid var(--vc-line);}
+[data-testid="stCode"] code, pre code {color:#e5e7eb;}
+[data-testid="stCode"] code span {filter:brightness(1.55) saturate(1.1);}
+[data-testid="stProgress"] > div > div {background:#232838;}
+.vc-spark {border-color:#2c3150; border-top-color:#818cf8; border-right-color:#a78bfa;}
+.vc-word::after {background-image:linear-gradient(90deg,#e7e9f3 0%,#a5b4fc 50%,#e7e9f3 100%);}
+
+/* Toggle */
+[data-testid="stCheckbox"] label p, .stToggle p {color:var(--vc-ink);}
+</style>
+"""
+
+
 # ============================================================
 # SIDEBAR
 # ============================================================
 
-st.sidebar.markdown(
+# Light / dark mode. The choice is kept in the URL (?theme=dark), so it
+# survives a page refresh. Dark mode is a CSS layer over the light theme.
+if "dark_mode" not in st.session_state:
+    st.session_state.dark_mode = st.query_params.get("theme") == "dark"
+
+
+def on_theme_change():
+    if st.session_state.dark_mode:
+        st.query_params["theme"] = "dark"
+    elif "theme" in st.query_params:
+        del st.query_params["theme"]
+
+
+brand_column, theme_column = st.sidebar.columns([4, 1.25], vertical_alignment="center")
+
+brand_column.markdown(
     '<div class="vc-brand"><div class="vc-logo">PHP</div>'
     '<div>Vibe Coder<small>AI PHP builder</small></div></div>',
     unsafe_allow_html=True
 )
+
+with theme_column.container(key="theme_toggle"):
+    st.toggle(
+        "🌙",
+        key="dark_mode",
+        on_change=on_theme_change,
+    )
+
+if st.session_state.dark_mode:
+    st.markdown(DARK_MODE_CSS, unsafe_allow_html=True)
 
 st.sidebar.button(
     "＋ New chat",
