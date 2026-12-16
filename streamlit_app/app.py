@@ -794,8 +794,20 @@ def chat_bubble(role):
 st.markdown(
     """
     <style>
+    :root {--vc-brand:#4f46e5; --vc-brand-2:#7c3aed; --vc-ink:#0f172a;
+           --vc-muted:#64748b; --vc-line:#e3e6ee; --vc-soft:#eef0fd;}
+
+    /* Page: soft glow behind the content */
+    [data-testid="stAppViewContainer"] > .main, .stMain {
+        background:
+          radial-gradient(900px 420px at 50% -120px, rgba(99,102,241,.13), transparent 70%),
+          radial-gradient(600px 300px at 100% 0, rgba(168,85,247,.08), transparent 70%),
+          #ffffff;}
+    [data-testid="stHeader"] {background:rgba(255,255,255,.78);
+               backdrop-filter:saturate(180%) blur(10px);}
+
     /* Readable column, like a chat app. */
-    .block-container {max-width: 920px; padding-top: 2.2rem;
+    .block-container {max-width: 940px; padding-top: 2.2rem;
                       padding-bottom: 7rem;}
 
     /* Headings inside answers stay modest. */
@@ -804,58 +816,116 @@ st.markdown(
     [data-testid="stChatMessage"] h3 {font-size: 1.05rem;}
     [data-testid="stChatMessage"] h4 {font-size: 1rem;}
 
-    /* Sidebar brand */
+    /* Sidebar */
+    [data-testid="stSidebar"] {border-right:1px solid var(--vc-line);}
     .vc-brand {display:flex; align-items:center; gap:10px;
-               font-weight:700; font-size:1.15rem; margin:0 0 .4rem;}
-    .vc-logo {width:32px; height:32px; border-radius:9px;
-              background:#777BB4; color:#fff; display:grid;
-              place-items:center; font-size:.72rem; font-weight:800;
-              letter-spacing:.3px;}
-    .vc-group {font-size:.7rem; text-transform:uppercase;
-               letter-spacing:.08em; opacity:.6; margin:.7rem 0 .1rem .3rem;}
-    .vc-badge {display:inline-block; border:1px solid #2a2f42;
-               background:#22283a; border-radius:999px;
-               padding:.15rem .6rem; font-size:.75rem;}
-    .vc-badge b {color:#4cc38a;}
+               font-weight:800; font-size:1.12rem; margin:0 0 .6rem;
+               color:var(--vc-ink); letter-spacing:-.01em;}
+    .vc-brand small {display:block; font-size:.7rem; font-weight:600;
+               color:var(--vc-muted); letter-spacing:0;}
+    .vc-logo {width:34px; height:34px; border-radius:10px;
+              background:linear-gradient(135deg,var(--vc-brand),var(--vc-brand-2));
+              color:#fff; display:grid; place-items:center;
+              font-size:.7rem; font-weight:800; letter-spacing:.3px;
+              box-shadow:0 8px 18px -8px rgba(79,70,229,.7);}
+    .vc-group {font-size:.68rem; font-weight:700; text-transform:uppercase;
+               letter-spacing:.09em; color:#94a3b8; margin:.9rem 0 .15rem .4rem;}
+    .vc-badge {display:inline-flex; align-items:center; gap:6px;
+               border:1px solid var(--vc-line); background:#fff;
+               border-radius:999px; padding:.25rem .7rem; font-size:.76rem;
+               font-weight:600; color:#334155;
+               box-shadow:0 1px 2px rgba(15,23,42,.05);}
+    .vc-badge b {color:#16a34a;}
+    .st-key-new_project_button button {
+        background:linear-gradient(135deg,var(--vc-brand),var(--vc-brand-2));
+        border:0; font-weight:600; box-shadow:0 10px 22px -12px rgba(79,70,229,.8);}
+    .st-key-new_project_button button:hover {filter:brightness(1.07);}
 
     /* History list: compact, left aligned rows. */
     .st-key-history_list button {justify-content:flex-start;
-               padding:.3rem .55rem; min-height:2rem; width:100%;}
+               padding:.32rem .6rem; min-height:2.05rem; width:100%;
+               border:1px solid transparent; background:transparent;
+               color:#334155; transition:background .15s, border-color .15s;}
+    .st-key-history_list button:hover {background:#fff;
+               border-color:var(--vc-line); color:var(--vc-ink);
+               box-shadow:0 1px 2px rgba(15,23,42,.05);}
+    .st-key-history_list button[kind="primary"],
+    .st-key-history_list button[data-testid="stBaseButton-primary"] {
+               background:var(--vc-soft); color:var(--vc-brand);
+               border-color:#dcdffb; box-shadow:none;}
     .st-key-history_list button > div,
     .st-key-history_list button > div > span {width:100%;
                justify-content:flex-start;}
     .st-key-history_list button p {text-align:left; white-space:nowrap;
-               overflow:hidden; text-overflow:ellipsis; font-size:.88rem;}
-    .st-key-history_list [data-testid="stVerticalBlock"] {gap:.1rem;}
+               overflow:hidden; text-overflow:ellipsis; font-size:.87rem;}
+    .st-key-history_list [data-testid="stVerticalBlock"] {gap:.12rem;}
 
     /* Home */
-    .vc-hero {text-align:center; margin:9vh 0 1.6rem;}
-    .vc-hero .vc-logo {width:56px; height:56px; border-radius:15px;
-                       font-size:1rem; margin:0 auto 1rem;}
-    .vc-hero h1 {font-size:2.1rem; margin:0; padding:0;}
-    .vc-hero p {opacity:.7; margin-top:.4rem;}
-    .st-key-example_chips button {height:100%; min-height:5.2rem;
+    .vc-hero {text-align:center; margin:7vh 0 2rem;}
+    .vc-hero .vc-logo {width:60px; height:60px; border-radius:17px;
+               font-size:1.05rem; margin:0 auto 1.1rem;
+               box-shadow:0 18px 40px -16px rgba(79,70,229,.75);}
+    .vc-pill {display:inline-flex; align-items:center; gap:8px;
+               padding:.3rem .8rem .3rem .45rem; border-radius:999px;
+               background:#fff; border:1px solid var(--vc-line);
+               font-size:.8rem; font-weight:600; color:#475569;
+               box-shadow:0 1px 2px rgba(15,23,42,.05); margin-bottom:1rem;}
+    .vc-pill span {background:var(--vc-soft); color:var(--vc-brand);
+               border-radius:999px; padding:.08rem .5rem; font-size:.72rem;}
+    .vc-hero h1 {font-size:2.6rem; font-weight:800; margin:0; padding:0;
+               letter-spacing:-.035em; color:var(--vc-ink); line-height:1.1;}
+    .vc-hero h1 em {font-style:normal;
+               background:linear-gradient(100deg,var(--vc-brand),var(--vc-brand-2) 60%,#db2777);
+               -webkit-background-clip:text; background-clip:text; color:transparent;}
+    .vc-hero p {color:var(--vc-muted); margin:.7rem auto 0; font-size:1.05rem;
+               max-width:520px;}
+
+    .st-key-example_chips button {height:100%; min-height:5.6rem;
                justify-content:flex-start; align-items:flex-start;
-               text-align:left; border-radius:12px; padding:.75rem .9rem;}
+               text-align:left; border-radius:14px; padding:.85rem 1rem;
+               background:#fff; border:1px solid var(--vc-line);
+               box-shadow:0 1px 2px rgba(15,23,42,.04), 0 8px 24px -18px rgba(15,23,42,.25);
+               transition:transform .18s, box-shadow .18s, border-color .18s;}
+    .st-key-example_chips button:hover {transform:translateY(-2px);
+               border-color:#c7cbf7; color:var(--vc-ink);
+               box-shadow:0 14px 30px -18px rgba(79,70,229,.45);}
     .st-key-example_chips button > div,
     .st-key-example_chips button > div > span {width:100%;
                justify-content:flex-start;}
     .st-key-example_chips [data-testid="stMarkdownContainer"] {
                width:100%;}
-    .st-key-example_chips button p {text-align:left; font-size:.9rem;
+    .st-key-example_chips button p {text-align:left; font-size:.92rem;
                line-height:1.45; white-space:normal; overflow:visible;
-               display:block;}
-    .st-key-example_chips button p strong {font-size:.68rem;
-               letter-spacing:.08em; color:#8f93cf;}
+               display:block; color:#1e293b; font-weight:500;}
+    .st-key-example_chips button p strong {font-size:.66rem; font-weight:700;
+               letter-spacing:.1em; color:var(--vc-brand);}
     .st-key-example_chips [data-testid="stMarkdownContainer"].stMarkdownEllipsis {
                overflow:visible; white-space:normal;}
 
-    /* Chat bubbles: the user's message sits on the right. */
+    /* Chat input: floating card */
+    [data-testid="stChatInput"] > div, [data-testid="stChatInput"] {
+               border-radius:16px;}
+    [data-testid="stChatInput"] {background:#fff;
+               border:1px solid var(--vc-line);
+               box-shadow:0 12px 32px -18px rgba(15,23,42,.35);}
+    [data-testid="stChatInput"]:focus-within {border-color:#a5b4fc;
+               box-shadow:0 0 0 4px rgba(99,102,241,.12), 0 12px 32px -18px rgba(15,23,42,.35);}
+    [data-testid="stChatInput"] > div, [data-testid="stChatInput"] textarea {
+               background:#fff;}
+    [data-testid="stBottom"] > div, [data-testid="stBottomBlockContainer"] {
+               background:transparent;}
+
+    /* Chat bubbles */
+    [data-testid="stChatMessage"] {border-radius:16px;}
     [data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) {
-               background:#262b3d;}
+               background:var(--vc-soft); border:1px solid #e0e3fb;}
+
+    /* Code blocks and expanders */
+    [data-testid="stCode"] pre, .stCodeBlock pre {border-radius:12px;}
+    [data-testid="stExpander"] details {border-radius:12px; background:#fff;}
 
     /* Project actions row */
-    .st-key-project_actions button {border-radius:999px;}
+    .st-key-project_actions button {border-radius:999px; font-weight:600;}
     </style>
     """,
     unsafe_allow_html=True
@@ -868,7 +938,7 @@ st.markdown(
 
 st.sidebar.markdown(
     '<div class="vc-brand"><div class="vc-logo">PHP</div>'
-    'Vibe Coder</div>',
+    '<div>Vibe Coder<small>AI PHP builder</small></div></div>',
     unsafe_allow_html=True
 )
 
@@ -1428,15 +1498,17 @@ def render_chat(project):
 
 # (label shown on the card, prompt that is sent)
 EXAMPLE_PROMPTS = [
+    ("WEBSITE", "Product website with catalog & admin",
+     "Create a product website for VoltEdge, a company that makes "
+     "solar inverters, lithium batteries and EV chargers for homes and "
+     "businesses in India. Main goal: dealer and installation "
+     "inquiries."),
     ("BUILD", "Login & register system with MySQL and sessions",
      "Create a PHP login and registration system with MySQL, "
      "password hashing and sessions."),
     ("BUILD", "REST API for products with CRUD using PDO",
      "Create a REST API in PHP for products with CRUD operations "
      "using PDO."),
-    ("BUILD", "Hotel table booking with date & time slots",
-     "Build a hotel table booking system in PHP with date and "
-     "time slots."),
     ("EXPLAIN", "PDO kya hai aur mysqli se safe kyun hai?",
      "PDO kya hai aur mysqli se safe kyun hai?"),
     ("EXPLAIN", "Sessions vs cookies in PHP",
@@ -1672,9 +1744,11 @@ def render_home():
     # ---------------- empty state ----------------
     st.markdown(
         '<div class="vc-hero"><div class="vc-logo">PHP</div>'
-        "<h1>PHP Vibe Coding</h1>"
-        "<p>Describe a project to generate it, or ask any PHP "
-        "question.</p></div>",
+        '<div class="vc-pill"><span>New</span>Product websites, apps '
+        "and APIs</div>"
+        "<h1>Build PHP projects<br><em>just by describing them</em></h1>"
+        "<p>Describe a website, app or API to generate a tested "
+        "project, or ask any PHP question.</p></div>",
         unsafe_allow_html=True
     )
 

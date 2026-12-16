@@ -3,11 +3,18 @@ fileWatcherType = "none"
 maxUploadSize = 500
 
 [theme]
-base = "dark"
-primaryColor = "#777BB4"
-backgroundColor = "#0f1117"
-secondaryBackgroundColor = "#1c2030"
-textColor = "#e7e9f0"
-borderColor = "#2a2f42"
+base = "light"
+primaryColor = "#4f46e5"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f5fa"
+textColor = "#0f172a"
+borderColor = "#e3e6ee"
 showWidgetBorder = true
-baseRadius = "0.6rem"
+baseRadius = "0.75rem"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+codeFont = "'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace"
+
+[theme.sidebar]
+backgroundColor = "#f7f8fc"
+secondaryBackgroundColor = "#ffffff"
+borderColor = "#e3e6ee"
