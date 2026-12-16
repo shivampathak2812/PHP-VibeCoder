@@ -358,7 +358,7 @@ EXPLAIN_WORDS = [
 
 
 def thinking_html(words, note=""):
-    """Animated status line: ✻ <rotating word>… · 1m 05s"""
+    """Animated status line: (spinner) <rotating word>… · 1m 05s"""
 
     step = 2.6
     count = len(words)
@@ -372,7 +372,7 @@ def thinking_html(words, note=""):
         f"<style>@keyframes {name} {{{frames} 100% {{content:\"{words[0]}…\";}}}}"
         f" .vc-word.{name}::after {{content:\"{words[0]}…\";"
         f" animation:{name} {count * step}s step-end infinite, vc-shimmer 2s linear infinite;}}</style>"
-        '<div class="vc-think"><span class="vc-spark">✻</span>'
+        '<div class="vc-think"><span class="vc-spark"></span>'
         f'<span class="vc-word {name}"></span>'
         '<span class="vc-sep">·</span><span class="vc-timer"></span>'
         f"{note_html}</div>"
@@ -925,28 +925,29 @@ st.markdown(
     .st-key-history_list [data-testid="stVerticalBlock"] {gap:.12rem;}
 
     /* Home */
-    .vc-hero {text-align:center; margin:7vh 0 2rem;}
-    .vc-hero .vc-logo {width:60px; height:60px; border-radius:17px;
-               font-size:1.05rem; margin:0 auto 1.1rem;
+    .block-container:has(.vc-hero) {padding-top:3.4rem; padding-bottom:1rem;}
+    .vc-hero {text-align:center; margin:clamp(.5rem, 3vh, 2.2rem) 0 1.4rem;}
+    .vc-hero .vc-logo {width:46px; height:46px; border-radius:14px;
+               font-size:.85rem; margin:0 auto .8rem;
                box-shadow:0 18px 40px -16px rgba(79,70,229,.75);}
     .vc-pill {display:inline-flex; align-items:center; gap:8px;
                padding:.3rem .8rem .3rem .45rem; border-radius:999px;
                background:#fff; border:1px solid var(--vc-line);
                font-size:.8rem; font-weight:600; color:#475569;
-               box-shadow:0 1px 2px rgba(15,23,42,.05); margin-bottom:1rem;}
+               box-shadow:0 1px 2px rgba(15,23,42,.05); margin-bottom:.7rem;}
     .vc-pill span {background:var(--vc-soft); color:var(--vc-brand);
                border-radius:999px; padding:.08rem .5rem; font-size:.72rem;}
-    .vc-hero h1 {font-size:2.6rem; font-weight:800; margin:0; padding:0;
+    .vc-hero h1 {font-size:clamp(1.8rem, 3.2vw, 2.4rem); font-weight:800; margin:0; padding:0;
                letter-spacing:-.035em; color:var(--vc-ink); line-height:1.1;}
     .vc-hero h1 em {font-style:normal;
                background:linear-gradient(100deg,var(--vc-brand),var(--vc-brand-2) 60%,#db2777);
                -webkit-background-clip:text; background-clip:text; color:transparent;}
-    .vc-hero p {color:var(--vc-muted); margin:.7rem auto 0; font-size:1.05rem;
-               max-width:520px;}
+    .vc-hero p {color:var(--vc-muted); margin:.5rem auto 0; font-size:1rem;
+               max-width:560px;}
 
-    .st-key-example_chips button {height:100%; min-height:5.6rem;
+    .st-key-example_chips button {height:100%; min-height:4.4rem;
                justify-content:flex-start; align-items:flex-start;
-               text-align:left; border-radius:14px; padding:.85rem 1rem;
+               text-align:left; border-radius:14px; padding:.7rem .95rem;
                background:#fff; border:1px solid var(--vc-line);
                box-shadow:0 1px 2px rgba(15,23,42,.04), 0 8px 24px -18px rgba(15,23,42,.25);
                transition:transform .18s, box-shadow .18s, border-color .18s;}
@@ -958,13 +959,23 @@ st.markdown(
                justify-content:flex-start;}
     .st-key-example_chips [data-testid="stMarkdownContainer"] {
                width:100%;}
-    .st-key-example_chips button p {text-align:left; font-size:.92rem;
-               line-height:1.45; white-space:normal; overflow:visible;
+    .st-key-example_chips button p {text-align:left; font-size:.9rem;
+               line-height:1.4; white-space:normal; overflow:visible;
                display:block; color:#1e293b; font-weight:500;}
     .st-key-example_chips button p strong {font-size:.66rem; font-weight:700;
                letter-spacing:.1em; color:var(--vc-brand);}
     .st-key-example_chips [data-testid="stMarkdownContainer"].stMarkdownEllipsis {
                overflow:visible; white-space:normal;}
+
+    @media (max-height: 680px) {
+        .block-container:has(.vc-hero) {padding-top:2.9rem;}
+        .vc-hero {margin:.2rem 0 1rem;}
+        .vc-hero .vc-logo {width:38px; height:38px; border-radius:11px;
+               font-size:.72rem; margin-bottom:.5rem;}
+        .vc-pill {margin-bottom:.45rem;}
+        .st-key-example_chips button {min-height:3.9rem; padding:.55rem .85rem;}
+        .block-container:has(.vc-hero) [data-testid="stCaptionContainer"] {display:none;}
+    }
 
     /* Chat input: floating card */
     [data-testid="stChatInput"] > div, [data-testid="stChatInput"] {
@@ -994,8 +1005,10 @@ st.markdown(
     @property --vc-m {syntax:'<integer>'; initial-value:0; inherits:false;}
     .vc-think {display:flex; align-items:center; gap:.55rem; padding:.35rem 0;
                font-size:.98rem; font-weight:600; color:var(--vc-ink);}
-    .vc-spark {display:inline-block; color:#d97757; font-size:1.15rem;
-               animation:vc-spin 2.4s linear infinite, vc-pulse 1.6s ease-in-out infinite;}
+    .vc-spark {display:inline-block; width:14px; height:14px; flex:none;
+               border-radius:50%; border:2px solid #c7cbf7;
+               border-top-color:var(--vc-brand); border-right-color:var(--vc-brand-2);
+               animation:vc-spin .8s linear infinite;}
     .vc-word::after {white-space:nowrap;
                background:linear-gradient(90deg,var(--vc-ink) 0%,#8b8fe8 50%,var(--vc-ink) 100%);
                background-size:200% 100%; -webkit-background-clip:text;
@@ -1015,7 +1028,6 @@ st.markdown(
     .vc-think-note::before {content:"· ";}
     @keyframes vc-clock {from {--vc-t:0;} to {--vc-t:3600;}}
     @keyframes vc-spin {to {transform:rotate(360deg);}}
-    @keyframes vc-pulse {50% {opacity:.55;}}
     @keyframes vc-shimmer {to {background-position:-200% 0;}}
     @media (prefers-reduced-motion: reduce) {
         .vc-spark, .vc-word::after {animation:none !important;}
@@ -1854,7 +1866,7 @@ def render_home():
         '<div class="vc-hero"><div class="vc-logo">PHP</div>'
         '<div class="vc-pill"><span>New</span>Product websites, apps '
         "and APIs</div>"
-        "<h1>Build PHP projects<br><em>just by describing them</em></h1>"
+        "<h1>Build PHP projects <em>just by describing them</em></h1>"
         "<p>Describe a website, app or API to generate a tested "
         "project, or ask any PHP question.</p></div>",
         unsafe_allow_html=True
