@@ -337,6 +337,67 @@ FILE_BLOCK_PATTERN = re.compile(
 )
 
 
+
+# ------------------------------------------------------------
+# "Thinking" status: rotating words + running timer, like Claude.
+# Pure CSS animation, so it keeps moving even while Python is busy
+# (generation, tests) and no reruns are needed.
+# ------------------------------------------------------------
+
+BUILD_WORDS = [
+    "Vibing", "Brewing PHP", "Sketching the structure", "Wiring routes",
+    "Preparing statements", "Taming arrays", "Polishing pixels",
+    "Sprinkling semicolons", "Herding elephants", "Escaping strings",
+    "Seeding the database", "Testing every page", "Fixing the edges",
+    "Almost there",
+]
+EXPLAIN_WORDS = [
+    "Thinking", "Reading the PHP docs", "Connecting the dots",
+    "Brewing an answer", "Writing examples", "Double-checking",
+]
+
+
+def thinking_html(words, note=""):
+    """Animated status line: ✻ <rotating word>… · 1m 05s"""
+
+    step = 2.6
+    count = len(words)
+    name = "vcw" + format(abs(hash(tuple(words))) % 10**8, "x")
+    frames = " ".join(
+        f'{i * 100 / count:.3f}% {{content:"{w}…";}}' for i, w in enumerate(words)
+    )
+    note_html = f'<span class="vc-think-note">{note}</span>' if note else ""
+
+    return (
+        f"<style>@keyframes {name} {{{frames} 100% {{content:\"{words[0]}…\";}}}}"
+        f" .vc-word.{name}::after {{content:\"{words[0]}…\";"
+        f" animation:{name} {count * step}s step-end infinite, vc-shimmer 2s linear infinite;}}</style>"
+        '<div class="vc-think"><span class="vc-spark">✻</span>'
+        f'<span class="vc-word {name}"></span>'
+        '<span class="vc-sep">·</span><span class="vc-timer"></span>'
+        f"{note_html}</div>"
+    )
+
+
+def show_thinking(placeholder, words, note=""):
+    placeholder.markdown(thinking_html(words, note), unsafe_allow_html=True)
+
+
+def stream_with_thinking(chunks, placeholder):
+    """Clears the thinking line when the first words arrive."""
+
+    first = True
+
+    for chunk in chunks:
+        if first:
+            placeholder.empty()
+            first = False
+        yield chunk
+
+    if first:
+        placeholder.empty()
+
+
 def make_live_preview(live, status, progress):
     """
     Returns a callback for PHPVibeCoder.run(on_progress=...).
@@ -358,14 +419,14 @@ def make_live_preview(live, status, progress):
         blocks = FILE_BLOCK_PATTERN.findall(text)
 
         if not blocks:
-            status.info("Planning the project...")
+            status.caption("Planning the project...")
             progress.progress(15)
             return
 
         files = [name for name, _ in blocks]
         current, code = blocks[-1]
 
-        status.info(f"Writing **{current}** ({len(files)} file(s) so far)...")
+        status.caption(f"Writing **{current}** · {len(files)} file(s) so far")
 
         # Real total is unknown: creep from 20% towards 85%.
         progress.progress(min(20 + len(files) * 5, 85))
@@ -413,13 +474,16 @@ def show_explanation(question):
     agent = PHPExplainAgent()
 
     # Looking up PHP docs happens before the first word appears.
+    thinking = st.empty()
+    show_thinking(thinking, EXPLAIN_WORDS)
+
     try:
 
-        with st.spinner("Searching PHP documentation..."):
-            prompt = agent.build_prompt(question)
+        prompt = agent.build_prompt(question)
 
     except Exception as e:
 
+        thinking.empty()
         show_error("Error while explaining.", e)
 
         return
@@ -428,7 +492,7 @@ def show_explanation(question):
     try:
 
         answer = st.write_stream(
-            agent.explain_stream(prompt)
+            stream_with_thinking(agent.explain_stream(prompt), thinking)
         )
 
     except Exception as e:
@@ -924,6 +988,39 @@ st.markdown(
     [data-testid="stCode"] pre, .stCodeBlock pre {border-radius:12px;}
     [data-testid="stExpander"] details {border-radius:12px; background:#fff;}
 
+
+    /* Thinking line: rotating words + running timer (pure CSS) */
+    @property --vc-t {syntax:'<integer>'; initial-value:0; inherits:false;}
+    @property --vc-m {syntax:'<integer>'; initial-value:0; inherits:false;}
+    .vc-think {display:flex; align-items:center; gap:.55rem; padding:.35rem 0;
+               font-size:.98rem; font-weight:600; color:var(--vc-ink);}
+    .vc-spark {display:inline-block; color:#d97757; font-size:1.15rem;
+               animation:vc-spin 2.4s linear infinite, vc-pulse 1.6s ease-in-out infinite;}
+    .vc-word::after {white-space:nowrap;
+               background:linear-gradient(90deg,var(--vc-ink) 0%,#8b8fe8 50%,var(--vc-ink) 100%);
+               background-size:200% 100%; -webkit-background-clip:text;
+               background-clip:text; color:transparent;}
+    .vc-timer {color:var(--vc-muted); font-weight:500; font-size:.88rem;
+               font-variant-numeric:tabular-nums;
+               --vc-m: round(down, var(--vc-t) / 60, 1);
+               counter-reset: vcm var(--vc-m) vcs calc(var(--vc-t) - var(--vc-m) * 60);
+               animation:vc-clock 3600s linear forwards;}
+    .vc-timer::before {content:counter(vcm) "m "; font-size:0;
+               animation:vc-minutes 3600s step-end forwards;}
+    .vc-timer::after {content:counter(vcs) "s";}
+    @keyframes vc-minutes {0% {font-size:0;} 1.6667% {font-size:.88rem;}
+               100% {font-size:.88rem;}}
+    .vc-sep {color:var(--vc-muted); font-weight:500;}
+    .vc-think-note {color:var(--vc-muted); font-weight:500; font-size:.85rem;}
+    .vc-think-note::before {content:"· ";}
+    @keyframes vc-clock {from {--vc-t:0;} to {--vc-t:3600;}}
+    @keyframes vc-spin {to {transform:rotate(360deg);}}
+    @keyframes vc-pulse {50% {opacity:.55;}}
+    @keyframes vc-shimmer {to {background-position:-200% 0;}}
+    @media (prefers-reduced-motion: reduce) {
+        .vc-spark, .vc-word::after {animation:none !important;}
+    }
+
     /* Project actions row */
     .st-key-project_actions button {border-radius:999px; font-weight:600;}
     </style>
@@ -1174,11 +1271,13 @@ def render_explanation(explanation_id):
 
                 agent = PHPExplainAgent()
 
-                with st.spinner("Searching PHP documentation..."):
-                    prompt = agent.build_prompt(question, history=history)
+                thinking = st.empty()
+                show_thinking(thinking, EXPLAIN_WORDS)
+
+                prompt = agent.build_prompt(question, history=history)
 
                 answer = st.write_stream(
-                    agent.explain_stream(prompt)
+                    stream_with_thinking(agent.explain_stream(prompt), thinking)
                 )
 
             except Exception as e:
@@ -1466,16 +1565,20 @@ def render_chat(project):
 
             agent = PHPCodeUnderstandingAgent()
 
-            with st.spinner("Reading the project..."):
+            thinking = st.empty()
+            show_thinking(thinking, ["Reading the project", "Following the code",
+                                     "Connecting the dots", "Writing the answer"])
 
-                prompt = agent.build_prompt(
-                    project_path=project_dir,
-                    question=question,
-                    history=earlier_messages,
-                    requirement=record.get("requirement")
-                )
+            prompt = agent.build_prompt(
+                project_path=project_dir,
+                question=question,
+                history=earlier_messages,
+                requirement=record.get("requirement")
+            )
 
-            answer = st.write_stream(agent.ask_stream(prompt))
+            answer = st.write_stream(
+                stream_with_thinking(agent.ask_stream(prompt), thinking)
+            )
 
         except Exception as e:
 
@@ -1649,16 +1752,19 @@ def handle_request(requirement, attachment=None):
 
     with chat_bubble("assistant"):
 
+        thinking = st.empty()
         status = st.empty()
         progress = st.progress(0)
         live = st.empty()
 
+        show_thinking(
+            thinking, BUILD_WORDS,
+            "using your attachment" if attachment else "",
+        )
+
         try:
 
-            status.info(
-                "Planning the project..."
-                + (" (using your attachment)" if attachment else "")
-            )
+            status.caption("Planning the project...")
 
             progress.progress(10)
 
@@ -1675,6 +1781,7 @@ def handle_request(requirement, attachment=None):
             # Failed runs do not use up a generation.
             get_generation_limiter().release(current_user_id(), slot_token)
 
+            thinking.empty()
             status.empty()
             progress.empty()
             live.empty()
@@ -1683,6 +1790,7 @@ def handle_request(requirement, attachment=None):
 
             return False
 
+        thinking.empty()
         status.empty()
         progress.empty()
         live.empty()
