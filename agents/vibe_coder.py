@@ -81,7 +81,7 @@ class PHPVibeCoder:
         1. local fixes with no AI (BOM, leftover ``` fences, <?php tag,
            require/include paths that point to a missing file, a
            :placeholder used twice in one query, a CSRF token that is
-           recreated on every request)
+           recreated on every request, links that start with "/")
         2. one AI request that returns only the changed lines (patch)
         3. one AI request that returns whole files (fallback)
         """

@@ -233,6 +233,31 @@ def fix_repeated_placeholders(code):
     return code
 
 
+# href="/css/style.css", src="/js/app.js", action="/contact.php": the
+# leading "/" points to http://localhost/, but on XAMPP the project
+# runs in a sub-folder, so the file is not found (page without CSS,
+# broken links). "//cdn..." and full URLs are fine.
+ROOT_PATH = re.compile(r"""(?P<attr>\b(?:href|src|action))\s*=\s*(?P<q>["'])/(?![/])(?P<rest>[^"'<>]*)(?P=q)""", re.I)
+
+
+def find_root_paths(code):
+    return [
+        {"line": _line(code, m.start()), "text": m.group(0)}
+        for m in ROOT_PATH.finditer(code)
+    ]
+
+
+def fix_root_paths(code):
+    """href="/css/x.css" -> href="css/x.css" (relative to the page)."""
+
+    def replace(m):
+        rest = m.group("rest")
+        q = m.group("q")
+        return f"{m.group('attr')}={q}{rest if rest else 'index.php'}{q}"
+
+    return ROOT_PATH.sub(replace, code)
+
+
 def fix_sql_and_csrf(file_path):
     """Applies the two local fixes above. Returns True if changed."""
 
@@ -243,7 +268,7 @@ def fix_sql_and_csrf(file_path):
     except OSError:
         return False
 
-    fixed = fix_csrf_resets(fix_repeated_placeholders(code))
+    fixed = fix_root_paths(fix_csrf_resets(fix_repeated_placeholders(code)))
 
     if fixed == code:
         return False
@@ -268,8 +293,8 @@ class PHPTester:
         """
         php -l (syntax) and, when the syntax is fine, checks that php -l
         cannot see: every __DIR__ require/include points to an existing
-        file, no SQL string repeats a :placeholder, and the CSRF token
-        is not recreated on every request.
+        file, no SQL string repeats a :placeholder, the CSRF token is
+        not recreated on every request, and no link starts with "/".
         """
 
         result = self._lint_file(file_path)
@@ -319,6 +344,13 @@ class PHPTester:
                 f"every request, so every form post fails with an invalid "
                 f"token. Create it only when empty: if (empty($_SESSION[...])) "
                 f"{{ ... }}. on line {item['line']}"
+            )
+
+        for item in find_root_paths(code):
+            errors.append(
+                f"Broken link: {item['text']} starts with \"/\", which points "
+                f"to http://localhost/ instead of the project folder on XAMPP. "
+                f"Use a relative path (no leading slash). on line {item['line']}"
             )
 
         if errors:

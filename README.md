@@ -29,6 +29,24 @@ database from the project's `schema.sql` when it does not exist yet (or has no t
 Set `DB_AUTO_SCHEMA=false` to turn this off. Projects whose pages live in `public/` get a
 root `index.php` that forwards to `public/index.php`, so the folder URL opens the app.
 
+## Websites (company, product, landing pages)
+
+When the requirement asks for a website (website, homepage, landing page, product catalog,
+portfolio, e-commerce, clone of a page, ...), generation adds website rules
+(`agents/web_design.py`) and a tested design system (`templates/website`):
+
+- `public/css/base.css`: design tokens, header with mobile menu, hero, cards, product cards,
+  steps, FAQ, call-to-action band, forms, admin tables, footer. The generated `style.css`
+  only sets the brand colors.
+- `public/js/site.js`: mobile menu, active navigation link, reveal-on-scroll.
+- Home page with hero, products/services, benefits, how it works, FAQ and a call to action;
+  products stored in the database with category filter, search and a detail page; an inquiry
+  form that saves to the database; SEO meta tags on every page.
+- No invented clients, testimonials or statistics: contact details are constants for the
+  owner to fill in.
+- Links are relative, so the site works in a sub-folder on XAMPP. The tester flags any
+  `href`, `src` or `action` that starts with `/` and fixes it locally.
+
 ## How the workflow works
 
 ```text
@@ -65,7 +83,8 @@ PHP syntax validation -> debug failures -> validate again
 ├── agents/                  AI agents and project workflow
 │   ├── code_agent.py        Generates PHP code with Gemini and RAG
 │   ├── vibe_coder.py        Coordinates generation, testing, and retries
-│   ├── php_tester.py        Runs `php -l`, checks include paths, repeated SQL placeholders, CSRF resets
+│   ├── php_tester.py        Runs `php -l`, checks include paths, repeated SQL placeholders, CSRF resets, root-relative links
+│   ├── web_design.py        Website rules and the provided design system files
 │   ├── debug_agent.py       Repairs files with syntax errors
 │   ├── project_analyzer.py  Extracts PHP project structure and symbols
 │   ├── code_understanding_agent.py
@@ -74,6 +93,7 @@ PHP syntax validation -> debug failures -> validate again
 │   └── gemini_model_manager.py
 ├── rag/                     Documentation ingestion and retrieval
 ├── knowledge_base/          PHP documentation, chunks, metadata, and FAISS index
+├── templates/               Files added to generated projects (database class, website design system)
 ├── streamlit_app/app.py     Main user interface
 ├── generated_projects/      Generated and example PHP projects
 ├── uploaded_files/          Files uploaded through the UI

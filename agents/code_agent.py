@@ -8,6 +8,7 @@ from rag.context_builder import PHPContextBuilder
 from agents.project_writer import ProjectWriter
 from agents.gemini_model_manager import GeminiModelManager
 from agents.php_rules import PHP_QUALITY_RULES
+from agents.web_design import WEBSITE_DESIGN_RULES, is_website, copy_website_files
 from agents.complexity import estimate as estimate_complexity, effective_level
 from agents import feature_checker
 from agents.project_memory import (
@@ -20,7 +21,7 @@ CACHE_DIR = BASE_DIR / ".cache" / "generations"
 TEMPLATE_DIR = BASE_DIR / "templates" / "php_base"
 
 # Bump when the prompt changes, so old cached answers are not reused.
-PROMPT_VERSION = "6"
+PROMPT_VERSION = "7"
 
 # Requests that should NOT get the PDO/MySQL template files.
 NO_TEMPLATE_PATTERN = re.compile(
@@ -258,6 +259,7 @@ class PHPCodeAgent:
         # New rules or prompt -> new key, so answers made under old
         # rules are not served from the cache.
         digest.update(PHP_QUALITY_RULES.encode("utf-8"))
+        digest.update(WEBSITE_DESIGN_RULES.encode("utf-8"))
         digest.update(PROMPT_VERSION.encode("utf-8"))
 
         digest.update(
@@ -336,6 +338,7 @@ input. Do not ignore it.
             BASE_INSTRUCTIONS
             + PHP_QUALITY_RULES
             + (TEMPLATE_INSTRUCTIONS if templates else "")
+            + (WEBSITE_DESIGN_RULES if is_website(requirement) else "")
             + OUTPUT_FORMAT
             # ---- per request from here on ----
             + f"\nPHP DOCUMENTATION (from RAG, reference only):\n{context}\n"
@@ -348,6 +351,7 @@ input. Do not ignore it.
         return (
             ADAPT_INSTRUCTIONS
             + PHP_QUALITY_RULES
+            + (WEBSITE_DESIGN_RULES if is_website(requirement) else "")
             + f"\nEARLIER REQUEST (the base project was built for this):\n{base_requirement}\n"
             + f"\nBASE PROJECT:\n{base_project_text(base_dir)}\n"
             + f"\nNEW REQUIREMENT:\n{requirement}\n"
@@ -418,6 +422,9 @@ input. Do not ignore it.
         """
 
         _add_root_redirect(project_dir)
+
+        if is_website(requirement):
+            copy_website_files(project_dir)
 
         if not self.use_templates(requirement) or not TEMPLATE_DIR.is_dir():
             return
