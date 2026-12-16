@@ -29,6 +29,34 @@ database from the project's `schema.sql` when it does not exist yet (or has no t
 Set `DB_AUTO_SCHEMA=false` to turn this off. Projects whose pages live in `public/` get a
 root `index.php` that forwards to `public/index.php`, so the folder URL opens the app.
 
+## Product websites (tested kit)
+
+Requests for a company or product website (for example "website for my pump company with a
+product catalog", "homepage like Silicon Interfaces", "landing page for a coffee brand") are built
+from a tested kit in `templates/product_site` instead of code written from scratch:
+
+- Gemini writes only the **content** as JSON: brand and colors, hero, product lines, products with
+  features, specifications, deliverables and applications, benefits, steps, industries, about, FAQ.
+  `agents/product_site.py` checks the JSON (retries once), copies the kit, writes `config/site.json`
+  and puts the products into `schema.sql`.
+- Every site gets the same premium design and features: hero with product visual, mega-menu,
+  product catalog with category filter and search, product detail pages (spec table, deliverables,
+  related products, request quote/datasheet), solutions, about, contact form saved to the database,
+  SEO tags, mobile menu, and an admin panel (dashboard, add/edit/hide/delete products, inquiries
+  with status).
+- No invented clients, testimonials or numbers; contact details stay empty until the owner adds them.
+- Change texts and colors later in `config/site.json`; manage products in `public/admin/`
+  (create the first admin at `public/admin/setup.php`).
+
+Apps such as booking, CRM, shop with cart, LMS or blogs keep normal generation.
+
+## Page check (runtime)
+
+After `php -l` passes, `agents/page_checker.py` starts PHP's built-in server, opens every page and
+reports PHP warnings, notices and fatal errors shown on the page, HTTP 500 responses, and linked
+CSS/JS/images that do not exist. Each problem is reported on the file that caused it, so the debug
+step can fix it. Set `VIBECODER_PAGE_CHECK=0` to turn it off.
+
 ## Websites (company, product, landing pages)
 
 When the requirement asks for a website (website, homepage, landing page, product catalog,
@@ -85,6 +113,8 @@ PHP syntax validation -> debug failures -> validate again
 │   ├── vibe_coder.py        Coordinates generation, testing, and retries
 │   ├── php_tester.py        Runs `php -l`, checks include paths, repeated SQL placeholders, CSRF resets, root-relative links
 │   ├── web_design.py        Website rules and the provided design system files
+│   ├── product_site.py      Product websites: content JSON -> tested kit (templates/product_site)
+│   ├── page_checker.py      Opens every page on PHP's built-in server and reports runtime errors
 │   ├── debug_agent.py       Repairs files with syntax errors
 │   ├── project_analyzer.py  Extracts PHP project structure and symbols
 │   ├── code_understanding_agent.py
@@ -93,7 +123,8 @@ PHP syntax validation -> debug failures -> validate again
 │   └── gemini_model_manager.py
 ├── rag/                     Documentation ingestion and retrieval
 ├── knowledge_base/          PHP documentation, chunks, metadata, and FAISS index
-├── templates/               Files added to generated projects (database class, website design system)
+├── templates/               Files added to generated projects (database class, website design system,
+│                            product website kit)
 ├── streamlit_app/app.py     Main user interface
 ├── generated_projects/      Generated and example PHP projects
 ├── uploaded_files/          Files uploaded through the UI
