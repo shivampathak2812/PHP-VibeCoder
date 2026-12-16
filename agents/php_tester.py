@@ -3,6 +3,8 @@ import os
 import re
 import subprocess
 
+from agents import page_checker
+
 
 # require / include whose path is built from the file's own folder:
 #   require_once __DIR__ . '/../src/Database.php';
@@ -413,6 +415,8 @@ class PHPTester:
             result = self.test_file(file_path, project_dir)
             results.append(result)
 
+        pages_checked = self._check_pages(project_dir, results)
+
         passed = sum(
             1 for result in results
             if result["status"] == "PASS"
@@ -432,10 +436,45 @@ class PHPTester:
             "project_dir": str(project_dir),
             "php_available": php_available,
             "total_files": len(php_files),
+            "pages_checked": pages_checked,
             "passed": passed,
             "failed": failed,
             "results": results
         }
+
+
+    def _check_pages(self, project_dir, results):
+        """
+        When every file passes php -l, open each page on PHP's built-in
+        server (agents/page_checker.py) and turn runtime errors and
+        missing CSS/JS files into FAIL results for the debug step.
+        Returns the number of pages opened.
+        """
+
+        if not page_checker.enabled() or not results:
+            return 0
+
+        if any(r["status"] != "PASS" for r in results):
+            return 0
+
+        check = page_checker.check_project(project_dir, self.php_executable)
+        by_file = {str(Path(r["file"]).resolve()): r for r in results}
+
+        for problem in check["problems"]:
+            key = str(Path(problem["file"]).resolve())
+            result = by_file.get(key)
+
+            if result is None:
+                result = {"file": problem["file"], "status": "PASS", "error": None}
+                results.append(result)
+                by_file[key] = result
+
+            result["status"] = "FAIL"
+            result["error"] = (
+                (result["error"] + "\n") if result["error"] else ""
+            ) + problem["error"]
+
+        return check["checked"]
 
 
 def main():

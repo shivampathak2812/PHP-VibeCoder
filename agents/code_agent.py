@@ -9,6 +9,7 @@ from agents.project_writer import ProjectWriter
 from agents.gemini_model_manager import GeminiModelManager
 from agents.php_rules import PHP_QUALITY_RULES
 from agents.web_design import WEBSITE_DESIGN_RULES, is_website, copy_website_files
+from agents import product_site
 from agents.complexity import estimate as estimate_complexity, effective_level
 from agents import feature_checker
 from agents.project_memory import (
@@ -21,7 +22,7 @@ CACHE_DIR = BASE_DIR / ".cache" / "generations"
 TEMPLATE_DIR = BASE_DIR / "templates" / "php_base"
 
 # Bump when the prompt changes, so old cached answers are not reused.
-PROMPT_VERSION = "7"
+PROMPT_VERSION = "8"
 
 # Requests that should NOT get the PDO/MySQL template files.
 NO_TEMPLATE_PATTERN = re.compile(
@@ -260,6 +261,7 @@ class PHPCodeAgent:
         # rules are not served from the cache.
         digest.update(PHP_QUALITY_RULES.encode("utf-8"))
         digest.update(WEBSITE_DESIGN_RULES.encode("utf-8"))
+        digest.update(product_site.PRODUCT_SITE_PROMPT.encode("utf-8"))
         digest.update(PROMPT_VERSION.encode("utf-8"))
 
         digest.update(
@@ -558,8 +560,18 @@ input. Do not ignore it.
         # A fixed GEMINI_THINKING_LEVEL in .env wins; show what is used.
         self.thinking_level = effective_level(thinking)
 
-        # ---------------- 1. exact cache ----------------
         cache_key = self._cache_key(requirement, attachment_path)
+
+        # ---------------- product website (tested kit) ----------------
+        if product_site.is_product_site(requirement):
+            result = self._generate_product_site(
+                requirement, project_name, project_dir, cache_key,
+                attachment_path, attachment_type, on_progress, thinking,
+            )
+            if result:
+                return result
+
+        # ---------------- 1. exact cache ----------------
         cached = self._read_cache(cache_key)
 
         if cached:
@@ -655,6 +667,56 @@ input. Do not ignore it.
         self._write_cache(cache_key, response, model)
 
         return self._result(project_dir, response, model, "generated")
+
+    PRODUCT_SITE_MARK = "PRODUCT_SITE_CONTENT\n"
+
+    def _generate_product_site(self, requirement, project_name, project_dir,
+                               cache_key, attachment_path, attachment_type,
+                               on_progress, thinking):
+        """
+        Product / company website: the model writes only the content
+        (JSON) and the tested kit in templates/product_site renders it.
+        Returns None when no usable content was produced, so the normal
+        generation runs instead.
+        """
+
+        cached = self._read_cache(cache_key)
+
+        if cached and cached["response"].startswith(self.PRODUCT_SITE_MARK):
+            content = json.loads(cached["response"][len(self.PRODUCT_SITE_MARK):])
+            shutil.rmtree(project_dir, ignore_errors=True)
+            text = product_site.build_project(project_dir, content, project_name)
+            return self._result(project_dir, text, cached.get("model"), "cache")
+
+        prompt = product_site.build_prompt(
+            requirement, self._attachment_instruction(attachment_path, attachment_type)
+        )
+
+        for attempt in (1, 2):
+
+            try:
+                response, model = self._ask_model(
+                    prompt, attachment_path, attachment_type, on_progress, thinking
+                )
+                content = product_site.parse_content(response)
+                product_site.normalize(content)
+            except Exception as e:
+                print(f"Product site content attempt {attempt} failed: {e}")
+                continue
+
+            shutil.rmtree(project_dir, ignore_errors=True)
+            text = product_site.build_project(project_dir, content, project_name)
+            self._write_cache(
+                cache_key,
+                self.PRODUCT_SITE_MARK + json.dumps(content, ensure_ascii=False),
+                model,
+            )
+            print(f"\nMODEL USED: {model} (product website kit)")
+
+            return self._result(project_dir, text, model, "generated")
+
+        print("Falling back to normal generation.")
+        return None
 
     def _result(self, project_dir, response, model, source):
 
