@@ -35,8 +35,9 @@ PRODUCT_SITE_PATTERN = re.compile(
 )
 
 # Requests that need their own app logic, not a product website.
+# ("demo booking" / "book a demo" is a website goal, not a booking app.)
 APP_PATTERN = re.compile(
-    r"\b(cart|checkout|payment|booking|reservation|appointment|crm|erp|"
+    r"\b(cart|checkout|payment|(?<!demo\s)booking(?!\s+(?:a\s+)?demo)|reservation|appointment|crm|erp|"
     r"inventory|dashboard|todo|to-do|quiz|blog|forum|chat|lms|course|"
     r"student|hospital|school|library|hotel|restaurant\s+order|"
     r"register(ation)?\s+system|login\s+system|api)\b",
