@@ -29,9 +29,10 @@ from agents.refactor_agent import PHPRefactorAgent
 from agents.php_tester import PHPTester
 from agents.explain_agent import PHPExplainAgent
 from agents.intent_router import classify_intent, rule_based_intent, EXPLAIN, BUILD
-from agents.gemini_model_manager import GeminiModelManager
+from agents.gemini_model_manager import GeminiModelManager, _get_gemini_api_key
 from agents.faq import answer_faq
 from streamlit_app.theme import DARK_MODE_CSS, render_theme_toggle
+from streamlit_app import jobs
 from streamlit_app.rate_limiter import (
     GenerationLimiter,
     GENERATIONS_PER_WINDOW,
@@ -92,6 +93,7 @@ defaults = {
     "upload_message": None,
     "active_chat": None,
     "active_explanation": None,
+    "active_job": None,
 }
 
 for key, value in defaults.items():
@@ -206,23 +208,33 @@ def format_wait(seconds):
 def open_chat(project):
     st.session_state.active_chat = project
     st.session_state.active_explanation = None
+    st.session_state.active_job = None
     st.session_state.current_project = project
 
 
 def open_explanation(explanation_id):
     st.session_state.active_explanation = explanation_id
     st.session_state.active_chat = None
+    st.session_state.active_job = None
+
+
+def open_job(job_id):
+    st.session_state.active_job = job_id
+    st.session_state.active_chat = None
+    st.session_state.active_explanation = None
 
 
 def start_new_project():
     st.session_state.active_chat = None
     st.session_state.active_explanation = None
+    st.session_state.active_job = None
     st.session_state.mode = "Generate Project"
 
 
 def on_mode_change():
     st.session_state.active_chat = None
     st.session_state.active_explanation = None
+    st.session_state.active_job = None
 
 
 def build_generation_summary(result, files):
@@ -358,8 +370,12 @@ EXPLAIN_WORDS = [
 ]
 
 
-def thinking_html(words, note=""):
-    """Animated status line: (spinner) <rotating word>… · 1m 05s"""
+def thinking_html(words, note="", elapsed=0):
+    """
+    Animated status line: (spinner) <rotating word>… · 1m 05s
+    elapsed: seconds already passed, so the timer continues correctly
+    when the page is opened again while a job is running.
+    """
 
     step = 2.6
     count = len(words)
@@ -372,8 +388,9 @@ def thinking_html(words, note=""):
     return (
         f"<style>@keyframes {name} {{{frames} 100% {{content:\"{words[0]}…\";}}}}"
         f" .vc-word.{name}::after {{content:\"{words[0]}…\";"
-        f" animation:{name} {count * step}s step-end infinite, vc-shimmer 2s linear infinite;}}</style>"
-        '<div class="vc-think"><span class="vc-spark"></span>'
+        f" animation:{name} {count * step}s step-end infinite, vc-shimmer 2s linear infinite;"
+        f" animation-delay:var(--vc-d, 0s), 0s;}}</style>"
+        f'<div class="vc-think" style="--vc-d:-{int(elapsed)}s"><span class="vc-spark"></span>'
         f'<span class="vc-word {name}"></span>'
         '<span class="vc-sep">·</span><span class="vc-timer"></span>'
         f"{note_html}</div>"
@@ -397,53 +414,6 @@ def stream_with_thinking(chunks, placeholder):
 
     if first:
         placeholder.empty()
-
-
-def make_live_preview(live, status, progress):
-    """
-    Returns a callback for PHPVibeCoder.run(on_progress=...).
-    Shows the finished files with a tick and the file being written
-    right now with its code.
-    """
-
-    last_draw = [0.0]
-
-    def on_progress(text):
-
-        now = time.time()
-
-        if now - last_draw[0] < LIVE_PREVIEW_INTERVAL_SECONDS:
-            return
-
-        last_draw[0] = now
-
-        blocks = FILE_BLOCK_PATTERN.findall(text)
-
-        if not blocks:
-            status.caption("Planning the project...")
-            progress.progress(15)
-            return
-
-        files = [name for name, _ in blocks]
-        current, code = blocks[-1]
-
-        status.caption(f"Writing **{current}** · {len(files)} file(s) so far")
-
-        # Real total is unknown: creep from 20% towards 85%.
-        progress.progress(min(20 + len(files) * 5, 85))
-
-        code = code.split("```")[0][-LIVE_PREVIEW_TAIL_CHARS:]
-
-        with live.container():
-
-            st.markdown(
-                " ".join(f"`✓ {name}`" for name in files[:-1])
-                + f" `⏳ {current}`"
-            )
-
-            st.code(code, language=get_language(current))
-
-    return on_progress
 
 
 def detect_request_type(text, choice):
@@ -909,21 +879,21 @@ st.markdown(
 
 
     /* History list: compact, left aligned rows. */
-    .st-key-history_list button {justify-content:flex-start;
+    :is(.st-key-history_list, .st-key-running_jobs) button {justify-content:flex-start;
                padding:.32rem .6rem; min-height:2.05rem; width:100%;
                border:1px solid transparent; background:transparent;
                color:#334155; transition:background .15s, border-color .15s;}
-    .st-key-history_list button:hover {background:var(--vc-surface);
+    :is(.st-key-history_list, .st-key-running_jobs) button:hover {background:var(--vc-surface);
                border-color:var(--vc-line); color:var(--vc-ink);
                box-shadow:0 1px 2px rgba(15,23,42,.05);}
-    .st-key-history_list button[kind="primary"],
-    .st-key-history_list button[data-testid="stBaseButton-primary"] {
+    :is(.st-key-history_list, .st-key-running_jobs) button[kind="primary"],
+    :is(.st-key-history_list, .st-key-running_jobs) button[data-testid="stBaseButton-primary"] {
                background:var(--vc-soft); color:var(--vc-brand);
                border-color:#dcdffb; box-shadow:none;}
-    .st-key-history_list button > div,
-    .st-key-history_list button > div > span {width:100%;
+    :is(.st-key-history_list, .st-key-running_jobs) button > div,
+    :is(.st-key-history_list, .st-key-running_jobs) button > div > span {width:100%;
                justify-content:flex-start;}
-    .st-key-history_list button p {text-align:left; white-space:nowrap;
+    :is(.st-key-history_list, .st-key-running_jobs) button p {text-align:left; white-space:nowrap;
                overflow:hidden; text-overflow:ellipsis; font-size:.87rem;}
     .st-key-history_list [data-testid="stVerticalBlock"] {gap:.12rem;}
 
@@ -1020,9 +990,11 @@ st.markdown(
                font-variant-numeric:tabular-nums;
                --vc-m: round(down, var(--vc-t) / 60, 1);
                counter-reset: vcm var(--vc-m) vcs calc(var(--vc-t) - var(--vc-m) * 60);
-               animation:vc-clock 3600s linear forwards;}
+               animation:vc-clock 3600s linear forwards;
+               animation-delay:var(--vc-d, 0s);}
     .vc-timer::before {content:counter(vcm) "m "; font-size:0;
-               animation:vc-minutes 3600s step-end forwards;}
+               animation:vc-minutes 3600s step-end forwards;
+               animation-delay:var(--vc-d, 0s);}
     .vc-timer::after {content:counter(vcs) "s";}
     @keyframes vc-minutes {0% {font-size:0;} 1.6667% {font-size:.88rem;}
                100% {font-size:.88rem;}}
@@ -1077,6 +1049,10 @@ st.sidebar.text_input(
     label_visibility="collapsed",
     key="history_search"
 )
+
+# Background generations of this user (filled at the end of the script).
+jobs_slot = st.sidebar.container()
+
 
 # Filled at the end of the script so a project generated
 # in this run shows up immediately.
@@ -1146,6 +1122,63 @@ def _history_group(timestamp):
 def _short(text, limit=34):
     text = " ".join((text or "").split())
     return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def _seen_jobs():
+    return st.session_state.setdefault("seen_jobs", set())
+
+
+def open_finished_job(job_id, project):
+    _seen_jobs().add(job_id)
+    open_chat(project)
+
+
+@st.fragment(run_every=2)
+def jobs_sidebar():
+    """
+    Generations of this user that run in the background, refreshed on
+    its own every 2 seconds without rerunning the page.
+    """
+
+    owner = current_user_id()
+    seen = _seen_jobs()
+    items = [
+        job for job in jobs.for_owner(owner)
+        if job.running or (job.state == "done" and job.id not in seen)
+        or (job.state == "error" and job.id not in seen)
+    ]
+
+    if not items:
+        return
+
+    with st.container(key="running_jobs"):
+        st.markdown('<div class="vc-group">In progress</div>', unsafe_allow_html=True)
+
+        for job in items:
+            active = st.session_state.get("active_job") == job.id
+
+            if job.running:
+                label, callback, args = f"⏳ {_short(job.project_name, 26)}", open_job, (job.id,)
+                help_text = f"{job.stage} · {job.elapsed // 60}m {job.elapsed % 60:02d}s"
+            elif job.state == "done":
+                label, callback, args = f"✅ {_short(job.project, 26)}", open_finished_job, (job.id, job.project)
+                help_text = "Ready. Click to open."
+            else:
+                label, callback, args = f"⚠️ {_short(job.project_name, 26)}", open_job, (job.id,)
+                help_text = "Failed. Click to see the error."
+
+            # Inside a fragment a click reruns only the fragment, so the
+            # page is switched with a full rerun after the click.
+            if st.button(
+                label,
+                key=f"job_{job.id}",
+                help=help_text,
+                use_container_width=True,
+                type="secondary" if active else "tertiary",
+            ):
+                callback(*args)
+                st.rerun(scope="app")
+
 
 
 def render_history_sidebar():
@@ -1773,72 +1806,145 @@ def handle_request(requirement, attachment=None):
         return False
 
     project_name = make_project_name(requirement)
+    owner = current_user_id()
 
-    with chat_bubble("assistant"):
+    # The key is read here (script thread, where st.secrets is set up);
+    # the generator itself is built inside the job because loading its
+    # knowledge base takes a few seconds and must not block the page.
+    api_key = _get_gemini_api_key()
 
-        thinking = st.empty()
-        status = st.empty()
-        progress = st.progress(0)
-        live = st.empty()
-
-        show_thinking(
-            thinking, BUILD_WORDS,
-            "using your attachment" if attachment else "",
+    def run(job):
+        job.on_stage("Loading the PHP knowledge base")
+        coder = PHPVibeCoder(max_retries=3, api_key=api_key)
+        return coder.run(
+            requirement=requirement,
+            project_name=project_name,
+            attachment_path=(attachment or {}).get("path"),
+            attachment_type=(attachment or {}).get("type"),
+            on_progress=job.on_progress,
+            on_stage=job.on_stage,
         )
 
-        try:
+    def on_done(job):
+        create_history(
+            project=job.project,
+            requirement=requirement,
+            summary=build_generation_summary(
+                job.result,
+                get_project_files(job.project)
+            ),
+            model=job.result.get("model")
+        )
 
-            status.caption("Planning the project...")
+    def on_error(job):
+        # Failed runs do not use up a generation.
+        get_generation_limiter().release(owner, slot_token)
 
-            progress.progress(10)
+    job = jobs.start(owner, requirement, project_name, attachment, run, on_done, on_error)
 
-            result = PHPVibeCoder(max_retries=3).run(
-                requirement=requirement,
-                project_name=project_name,
-                attachment_path=(attachment or {}).get("path"),
-                attachment_type=(attachment or {}).get("type"),
-                on_progress=make_live_preview(live, status, progress)
-            )
-
-        except Exception as e:
-
-            # Failed runs do not use up a generation.
-            get_generation_limiter().release(current_user_id(), slot_token)
-
-            thinking.empty()
-            status.empty()
-            progress.empty()
-            live.empty()
-
-            show_error("Error while running Vibe Coder.", e)
-
-            return False
-
-        thinking.empty()
-        status.empty()
-        progress.empty()
-        live.empty()
-
-    project = result.get("project", project_name)
-
-    st.session_state.generation_response = result
-    st.session_state.current_project = project
-
-    create_history(
-        project=project,
-        requirement=requirement,
-        summary=build_generation_summary(
-            result,
-            get_project_files(project)
-        ),
-        model=result.get("model")
-    )
-
-    # Open the project's chat: the summary is the first answer and the
-    # question box sits at the bottom for follow-ups.
-    open_chat(project)
+    # Show the job's page. It keeps running if the user opens another chat.
+    open_job(job.id)
 
     return True
+
+
+def job_progress_value(job):
+    """Rough progress: the real total is unknown."""
+
+    stage = job.stage.lower()
+
+    if stage.startswith("saving") or stage.startswith("all checks"):
+        return 95
+    if stage.startswith("found problems") or stage.startswith("re-testing"):
+        return 88
+    if stage.startswith("testing"):
+        return 80
+    if job.files:
+        return min(15 + len(job.files) * 5, 72)
+    return 10
+
+
+def render_job(job_id):
+    """
+    Page of a generation that runs in the background. It only reads
+    the job's state, so the user can open other chats meanwhile.
+    """
+
+    job = jobs.get(job_id)
+
+    if job is None:
+        st.info("This generation is no longer available. Open the project from the history.")
+        st.session_state.active_job = None
+        return
+
+    with chat_bubble("user"):
+
+        st.markdown(job.requirement)
+
+        if job.attachment:
+            icon = "🖼️" if job.attachment["type"] == "photo" else "📎"
+            st.caption(
+                f"{icon} {job.attachment['name']} • "
+                f"{format_file_size(job.attachment['size'])}"
+            )
+
+    # Fixed for this page view so the animated line is not redrawn every
+    # second (that would restart its animation).
+    thinking_markup = thinking_html(
+        BUILD_WORDS,
+        "using your attachment" if job.attachment else "",
+        elapsed=job.elapsed,
+    )
+
+    with chat_bubble("assistant"):
+        job_status(job_id, thinking_markup)
+
+
+@st.fragment(run_every=1)
+def job_status(job_id, thinking_markup):
+
+    job = jobs.get(job_id)
+
+    if job is None:
+        return
+
+    if job.state in ("done", "error"):
+        _seen_jobs().add(job_id)
+
+    if job.state == "done":
+        st.session_state.generation_response = job.result
+        st.session_state.current_project = job.project
+        if st.session_state.get("active_job") == job_id:
+            open_chat(job.project)
+        st.rerun(scope="app")
+
+    if job.state == "error":
+        show_error("Error while running Vibe Coder.", job.error)
+        if st.button("Start a new chat", key=f"job_err_{job_id}"):
+            start_new_project()
+            st.rerun(scope="app")
+        return
+
+    st.markdown(thinking_markup, unsafe_allow_html=True)
+    st.caption(
+        f"{job.stage}…"
+        + (f" · {len(job.files)} file(s) written" if job.files else "")
+    )
+    st.progress(job_progress_value(job))
+
+    if job.files and job.stage.startswith("Writing "):
+        st.markdown(
+            " ".join(f"`✓ {name}`" for name in job.files[:-1])
+            + f" `⏳ {job.current_file}`"
+        )
+        st.code(
+            job.code_tail[-LIVE_PREVIEW_TAIL_CHARS:],
+            language=get_language(job.current_file or "")
+        )
+    elif job.files:
+        st.markdown(" ".join(f"`✓ {name}`" for name in job.files))
+
+    st.caption("You can open other chats meanwhile. This keeps running.")
 
 
 def render_home():
@@ -1912,7 +2018,12 @@ def render_home():
 # CHAT FOR A PROJECT FROM HISTORY
 # ============================================================
 
-if st.session_state.active_explanation:
+if st.session_state.get("active_job"):
+
+    render_job(st.session_state.active_job)
+
+
+elif st.session_state.active_explanation:
 
     render_explanation(
         st.session_state.active_explanation
@@ -2248,6 +2359,9 @@ elif mode == "Test Project":
             st.session_state.last_test_result
         )
 
+
+with jobs_slot:
+    jobs_sidebar()
 
 render_history_sidebar()
 
