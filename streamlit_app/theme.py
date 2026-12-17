@@ -62,10 +62,10 @@ hr {border-color:var(--vc-line);}
     box-shadow:0 14px 34px -18px rgba(99,102,241,.6);}
 
 /* Sidebar history */
-.st-key-history_list button {color:#c3c8d8;}
-.st-key-history_list button:hover {color:var(--vc-ink); box-shadow:none;}
-.st-key-history_list button[kind="primary"],
-.st-key-history_list button[data-testid="stBaseButton-primary"] {
+:is(.st-key-history_list, .st-key-running_jobs) button {color:#c3c8d8;}
+:is(.st-key-history_list, .st-key-running_jobs) button:hover {color:var(--vc-ink); box-shadow:none;}
+:is(.st-key-history_list, .st-key-running_jobs) button[kind="primary"],
+:is(.st-key-history_list, .st-key-running_jobs) button[data-testid="stBaseButton-primary"] {
     background:var(--vc-soft); color:#c7d2fe; border-color:#34397a;}
 .vc-group {color:#6b7488;}
 

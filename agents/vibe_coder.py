@@ -216,12 +216,24 @@ class PHPVibeCoder:
         project_name="vibe-project",
         attachment_path=None,
         attachment_type=None,
-        on_progress=None
+        on_progress=None,
+        on_stage=None
     ):
         """
         on_progress: optional callback(text_so_far) called while the
         project is being written (streaming).
+        on_stage: optional callback(text) with a short description of
+        the current step (writing, testing, fixing, ...), so a UI can
+        show what is happening after the writing is done.
         """
+
+        def stage(text):
+            if on_stage:
+                try:
+                    on_stage(text)
+                except Exception:
+                    pass
+
         print("\n" + "=" * 70)
         print("PHP VIBECODER")
         print("=" * 70)
@@ -238,6 +250,8 @@ class PHPVibeCoder:
         # STEP 1: Generate project
         # --------------------------------------------------
 
+        stage("Writing the project")
+
         project_dir = self.generate_project(
             requirement=requirement,
             project_name=project_name,
@@ -245,6 +259,8 @@ class PHPVibeCoder:
             attachment_type=attachment_type,
             on_progress=on_progress
         )
+
+        file_count = sum(1 for _ in Path(project_dir).rglob("*.php"))
 
         # --------------------------------------------------
         # STEP 2: Test project
@@ -258,6 +274,14 @@ class PHPVibeCoder:
                 f"{attempt}/{self.max_retries}"
             )
             print("=" * 70)
+
+            if attempt == 1:
+                stage(
+                    f"Testing {file_count} PHP files: syntax check, "
+                    "then opening every page"
+                )
+            else:
+                stage(f"Re-testing after the fixes (round {attempt} of {self.max_retries})")
 
             report = self.test_project(project_dir)
 
@@ -293,6 +317,8 @@ class PHPVibeCoder:
 
             if report["failed"] == 0:
 
+                stage("All checks passed. Saving the project")
+
                 self._remember(requirement, project_dir)
 
                 print("\n" + "=" * 70)
@@ -323,6 +349,11 @@ class PHPVibeCoder:
             if attempt < self.max_retries:
 
                 print("\nPHP errors detected.")
+
+                stage(
+                    f"Found problems in {report['failed']} file(s). "
+                    f"Fixing them (round {attempt} of {self.max_retries})"
+                )
 
                 try:
 
