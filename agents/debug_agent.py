@@ -12,6 +12,16 @@ WINDOW_LINES = 40
 
 LINE_PATTERN = re.compile(r"on line (\d+)")
 
+LANGUAGES = {
+    ".php": "php", ".js": "javascript", ".mjs": "javascript",
+    ".css": "css", ".json": "json", ".sql": "sql", ".html": "html",
+}
+
+# Files the project loads together with a cut-off file are shown to the
+# model (they call its functions), up to this many characters.
+CONTEXT_CHARS = 60_000
+CONTEXT_SUFFIXES = {".js", ".mjs", ".php", ".html", ".css"}
+
 PATCH_FILE = re.compile(r"^FILE:\s*(\S+)\s*$")
 PATCH_HUNK = re.compile(r"^@@\s*(\d+)\s*-\s*(\d+)\s*@@?\s*$")
 
@@ -156,6 +166,14 @@ def apply_patches(code, hunks):
     return result + "\n" if code.endswith("\n") else result
 
 
+def _first_code_block(text):
+    """The first ``` block of a model answer, or the whole answer."""
+
+    match = re.search(r"```[\w+-]*\n(.*?)(?:```|\Z)", text, re.DOTALL)
+
+    return match.group(1) if match else text
+
+
 class PHPDebugAgent:
 
     MAX_OUTPUT_TOKENS = 16384
@@ -249,33 +267,35 @@ Do not include explanations outside the code block.
             path = Path(failure["file"]).resolve()
             relative = path.relative_to(project_dir).as_posix()
 
+            language = LANGUAGES.get(path.suffix.lower(), "php")
+
             sections.append(
                 f"""FILE: {relative}
-PHP ERROR:
+ERROR:
 {failure["error"]}
 
 CURRENT CODE:
-```php
+```{language}
 {self.read_file(path)}
 ```
 """
             )
 
         prompt = f"""
-You are an expert PHP 8.x debugging agent.
+You are an expert PHP 8.x / JavaScript / CSS debugging agent.
 
-PHP validation (php -l syntax check and require/include paths)
-failed for the files below.
-Fix every file: keep the original functionality, use valid
-PHP 8.x syntax and make no unrelated changes.
+Validation (php -l, node --check, page checks, CSS/JSON checks and
+require/include paths) failed for the files below.
+Fix every file: keep the original functionality, use valid syntax for
+the file's language and make no unrelated changes.
 
 {chr(10).join(sections)}
 
 Return EVERY file listed above in this exact format, with the
 complete corrected code and nothing else:
 
-FILE: path/of/file.php
-```php
+FILE: path/of/file.ext
+```language
 <complete corrected code>
 ```
 """
@@ -309,6 +329,157 @@ FILE: path/of/file.php
             fixed[str(full_path)] = file_data["content"]
 
         return fixed
+
+    # ------------------------------------------------------------
+    # Cut-off files
+    # ------------------------------------------------------------
+
+    def complete_file(self, project_dir, file_path, error, rounds=3):
+        """
+        Finish a file that stops in the middle (the model ran out of
+        output tokens while writing it). The model writes only the
+        missing end, so a long file is not rewritten (and cut again).
+        The last line is dropped first because it is usually half a
+        statement; the continuation starts by writing it again.
+
+        Returns the completed code, or None.
+        """
+
+        from agents.file_checks import check_file, is_truncated
+
+        project_dir = Path(project_dir).resolve()
+        path = Path(file_path).resolve()
+        relative = path.relative_to(project_dir).as_posix()
+        language = LANGUAGES.get(path.suffix.lower(), "text")
+
+        original = self.read_file(path)
+        code = original
+
+        for round_number in range(1, rounds + 1):
+
+            lines = code.rstrip("\n").splitlines()
+
+            if len(lines) > 1:
+                lines = lines[:-1]
+
+            kept = "\n".join(lines)
+            tail = "\n".join(
+                f"{len(lines) - len(lines[-15:]) + i + 1:5d}| {line}"
+                for i, line in enumerate(lines[-15:])
+            )
+
+            prompt = f"""
+You are an expert PHP / JavaScript / CSS developer.
+
+The file {relative} of a project was cut off while it was being
+written: it ends in the middle ({error}). Every line shown below is
+kept as it is. Write ONLY the code that comes after the last line
+shown (line {len(lines)}), so the file becomes complete and valid:
+finish the open function or class, write every method and function
+that the other project files call but that is not defined yet, and
+close every open bracket.
+
+OTHER PROJECT FILES (they use this file):
+{self._context_files(project_dir, path)}
+
+THE CUT-OFF FILE, {relative}:
+```{language}
+{kept}
+```
+
+Its last lines, numbered:
+{tail}
+
+Return ONLY the continuation, in one code block, starting with
+line {len(lines) + 1}. Do not repeat earlier lines:
+```{language}
+<the rest of the file>
+```
+"""
+
+            result = self.model_manager.generate(
+                prompt,
+                max_output_tokens=self.MAX_OUTPUT_TOKENS,
+            )
+
+            if not result.get("success"):
+                raise RuntimeError(
+                    f"Completing {relative} failed: {result.get('error')}"
+                )
+
+            print(f"COMPLETE MODEL USED: {result['model']} ({relative}, round {round_number})")
+
+            continuation = _first_code_block(result["response"])
+
+            if not continuation.strip():
+                return None
+
+            code = kept + "\n" + continuation.rstrip() + "\n"
+
+            path.write_text(code, encoding="utf-8")
+            problem = (
+                check_file(path)
+                if path.suffix.lower() != ".php"
+                else self._php_problem(path)
+            )
+
+            if not problem:
+                return code
+
+            if not is_truncated(problem):
+                # Complete now; a normal error is left to the debug step.
+                return code
+
+            error = problem
+
+        # Still cut off after every round: put the original back.
+        path.write_text(original, encoding="utf-8")
+        return None
+
+    @staticmethod
+    def _php_problem(path):
+        import shutil
+        import subprocess
+
+        php = shutil.which("php")
+
+        if not php:
+            return None
+
+        out = subprocess.run(
+            [php, "-l", str(path)], capture_output=True, text=True, timeout=30
+        )
+
+        return None if out.returncode == 0 else (out.stdout + out.stderr).strip()
+
+    @staticmethod
+    def _context_files(project_dir, skip):
+        parts = []
+        total = 0
+
+        for other in sorted(project_dir.rglob("*")):
+
+            if (
+                not other.is_file()
+                or other.resolve() == skip
+                or other.suffix.lower() not in CONTEXT_SUFFIXES
+                or any(p in ("vendor", "node_modules", ".git") for p in other.parts)
+            ):
+                continue
+
+            text = other.read_text(encoding="utf-8", errors="replace")
+
+            if total + len(text) > CONTEXT_CHARS:
+                text = text[: max(0, CONTEXT_CHARS - total)]
+
+            if not text:
+                break
+
+            total += len(text)
+            relative = other.relative_to(project_dir).as_posix()
+            parts.append(f"FILE: {relative}\n```\n{text}\n```")
+
+        return "\n\n".join(parts) or "(none)"
 
     def debug_files_patch(self, project_dir, failures):
         """

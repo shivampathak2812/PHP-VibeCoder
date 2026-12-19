@@ -3,6 +3,9 @@ from pathlib import Path
 from agents.code_agent import PHPCodeAgent
 from agents.php_tester import PHPTester, fix_include_paths, fix_sql_and_csrf
 from agents.debug_agent import PHPDebugAgent, local_fix
+from agents import file_checks
+from agents import project_editor
+from agents.project_writer import ProjectWriter
 
 
 class PHPVibeCoder:
@@ -104,6 +107,45 @@ class PHPVibeCoder:
             for result in failed_results
         }
 
+        # ---------------- 0. cut-off files ----------------
+        # A file that stops in the middle (the model hit its output
+        # limit) is finished by writing only its missing end.
+        not_cut = []
+
+        for result in failed_results:
+
+            if not self._looks_cut_off(result):
+                not_cut.append(result)
+                continue
+
+            print(f"Cut-off file, completing it: {result['file']}")
+
+            try:
+                completed = self.debug_agent.complete_file(
+                    report["project_dir"], result["file"], result["error"]
+                )
+            except Exception as e:
+                print(f"Completing failed: {e}")
+                completed = None
+
+            if completed:
+                retest = self._retest(result["file"], report["project_dir"])
+                if retest["status"] == "PASS":
+                    print(f"Completed: {result['file']}")
+                    continue
+                result = retest
+
+            not_cut.append(result)
+
+        # Non-PHP files (JS / CSS / JSON) skip the PHP-only fixes and
+        # the patch step: one whole-file request fixes them.
+        other_files = [
+            r for r in not_cut if Path(r["file"]).suffix.lower() != ".php"
+        ]
+        failed_results = [
+            r for r in not_cut if Path(r["file"]).suffix.lower() == ".php"
+        ]
+
         # ---------------- 1. local fixes ----------------
         remaining = []
 
@@ -139,24 +181,28 @@ class PHPVibeCoder:
 
             remaining.append(result)
 
-        if not remaining:
+        if not remaining and not other_files:
             return
 
-        for result in remaining:
+        for result in remaining + other_files:
             print(f"- {result['file']}")
 
         # ---------------- 2. patch ----------------
-        try:
+        fixed_files = {}
 
-            fixed_files, remaining = self.debug_agent.debug_files_patch(
-                report["project_dir"],
-                remaining
-            )
+        if remaining:
+            try:
 
-        except Exception as e:
+                fixed_files, remaining = self.debug_agent.debug_files_patch(
+                    report["project_dir"],
+                    remaining
+                )
 
-            print(f"Patch debugging failed: {e}")
-            fixed_files = {}
+            except Exception as e:
+
+                print(f"Patch debugging failed: {e}")
+
+        remaining = remaining + other_files
 
         # ---------------- 3. whole files ----------------
         if remaining:
@@ -182,6 +228,43 @@ class PHPVibeCoder:
             )
 
             print(f"Fixed: {file_path}")
+
+    @staticmethod
+    def _looks_cut_off(result):
+        """True for a file that ends in the middle of the code."""
+
+        if not file_checks.is_truncated(result.get("error")):
+            return False
+
+        path = Path(result["file"])
+
+        if path.suffix.lower() != ".php":
+            return True
+
+        # php -l says "unexpected end of file" also for one missing
+        # brace; a cut-off file ends mid-statement instead.
+        try:
+            lines = [l for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+        except OSError:
+            return False
+
+        last = lines[-1].strip() if lines else ""
+
+        return not last.endswith(("}", ";", "?>", ">", "*/"))
+
+    def _retest(self, file_path, project_dir):
+        path = Path(file_path)
+
+        if path.suffix.lower() == ".php":
+            return self.php_tester.test_file(path, project_dir)
+
+        error = file_checks.check_file(path)
+
+        return {
+            "file": str(path),
+            "status": "FAIL" if error else "PASS",
+            "error": error,
+        }
 
     def _remember(self, requirement, project_dir):
         """A tested project can be reused for similar requests later."""
@@ -209,6 +292,125 @@ class PHPVibeCoder:
         if self.last_generation:
             return self.last_generation.get("model")
         return None
+
+    # ------------------------------------------------------------
+    # Change an existing project (asked in its chat)
+    # ------------------------------------------------------------
+
+    def edit(
+        self,
+        project_dir,
+        request,
+        history=None,
+        requirement=None,
+        on_progress=None,
+        on_stage=None
+    ):
+        """
+        Applies a change asked in a project's chat: the model gets the
+        whole project and the conversation and returns only the files
+        it changes. Those are written into the project folder, then the
+        project is tested and fixed like a new one.
+
+        Returns {"changed": [...], "deleted": [...], "summary": text,
+        "validated": bool, "test_report": ..., "model": ...}.
+        """
+
+        def stage(text):
+            if on_stage:
+                try:
+                    on_stage(text)
+                except Exception:
+                    pass
+
+        root = Path(project_dir).resolve()
+
+        stage("Reading the project and the conversation")
+
+        prompt = project_editor.build_edit_prompt(
+            root, request, history=history, requirement=requirement
+        )
+
+        stage("Writing the changes")
+
+        response, model = self.code_agent._ask_model(
+            prompt, None, None, on_progress, None
+        )
+
+        writer = ProjectWriter(output_dir=root.parent)
+        files = writer.extract_files(response)
+
+        before = {p: p.stat().st_mtime for p in root.rglob("*") if p.is_file()}
+        self.code_agent._apply_deletes(root, response)
+        deleted = sorted(
+            p.relative_to(root).as_posix() for p in before if not p.exists()
+        )
+
+        changed = []
+
+        for file_data in files:
+
+            if not file_data["content"].strip():
+                continue
+
+            relative = writer.validate_path(file_data["path"])
+            target = root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(file_data["content"].rstrip() + "\n", encoding="utf-8")
+            changed.append(relative.as_posix())
+
+        summary = project_editor.summary_of(response)
+
+        result = {
+            "project_dir": str(root),
+            "project": root.name,
+            "changed": changed,
+            "deleted": deleted,
+            "summary": summary,
+            "model": model,
+            "validated": None,
+            "test_report": None,
+        }
+
+        if not changed and not deleted:
+            # Only an answer, nothing to change.
+            return result
+
+        report = None
+
+        for attempt in range(1, self.max_retries + 1):
+
+            stage(
+                "Testing the project: PHP, JavaScript, CSS and every page"
+                if attempt == 1
+                else f"Re-testing after the fixes (round {attempt} of {self.max_retries})"
+            )
+
+            report = self.test_project(root)
+
+            if not report.get("php_available", True) or report["failed"] == 0:
+                break
+
+            if attempt < self.max_retries:
+                stage(
+                    f"Found problems in {report['failed']} file(s). "
+                    f"Fixing them (round {attempt} of {self.max_retries})"
+                )
+                try:
+                    self.debug_project(report)
+                except Exception as e:
+                    print(f"Debugging after the edit failed: {e}")
+                    break
+
+        result["test_report"] = report
+        result["validated"] = bool(
+            report and report.get("php_available", True) and report["failed"] == 0
+        )
+
+        if result["validated"]:
+            stage("All checks passed. Saving the project")
+
+        return result
 
     def run(
         self,
@@ -277,8 +479,8 @@ class PHPVibeCoder:
 
             if attempt == 1:
                 stage(
-                    f"Testing {file_count} PHP files: syntax check, "
-                    "then opening every page"
+                    f"Testing {file_count} PHP files and the JS/CSS files: "
+                    "syntax check, then opening every page"
                 )
             else:
                 stage(f"Re-testing after the fixes (round {attempt} of {self.max_retries})")
