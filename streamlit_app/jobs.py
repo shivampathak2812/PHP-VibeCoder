@@ -34,8 +34,9 @@ _lock = threading.Lock()
 
 class Job:
 
-    def __init__(self, owner, requirement, project_name, attachment):
+    def __init__(self, owner, requirement, project_name, attachment, kind="generate"):
         self.id = uuid.uuid4().hex[:12]
+        self.kind = kind                  # generate | edit (a change in a project chat)
         self.owner = owner
         self.requirement = requirement
         self.project_name = project_name
@@ -68,7 +69,10 @@ class Job:
             # Product website kit: the model writes content as JSON.
             self.stage = "Writing the website content (products, specs, FAQ)"
         else:
-            self.stage = "Planning the project"
+            self.stage = (
+                "Finding what to change" if self.kind == "edit"
+                else "Planning the project"
+            )
 
     def on_stage(self, text):
         self.stage = text
@@ -85,7 +89,8 @@ class Job:
         return self.state == "running"
 
 
-def start(owner, requirement, project_name, attachment, run, on_done, on_error=None):
+def start(owner, requirement, project_name, attachment, run, on_done, on_error=None,
+          kind="generate"):
     """
     Starts a job.
 
@@ -95,7 +100,7 @@ def start(owner, requirement, project_name, attachment, run, on_done, on_error=N
     the history); on_error(job) runs after a failure (job.error is set).
     """
 
-    job = Job(owner, requirement, project_name, attachment)
+    job = Job(owner, requirement, project_name, attachment, kind=kind)
 
     def worker():
         try:

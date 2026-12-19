@@ -27,6 +27,7 @@ from agents.vibe_coder import PHPVibeCoder
 from agents.code_understanding_agent import PHPCodeUnderstandingAgent
 from agents.refactor_agent import PHPRefactorAgent
 from agents.php_tester import PHPTester
+from agents.project_editor import wants_change
 from agents.explain_agent import PHPExplainAgent
 from agents.intent_router import classify_intent, rule_based_intent, EXPLAIN, BUILD
 from agents.gemini_model_manager import GeminiModelManager, _get_gemini_api_key
@@ -42,6 +43,7 @@ from streamlit_app.rate_limiter import (
 )
 from streamlit_app.history_store import (
     append_message,
+    load_history,
     create_history,
     get_or_create_history,
     list_projects_with_history,
@@ -1157,7 +1159,15 @@ def jobs_sidebar():
         for job in items:
             active = st.session_state.get("active_job") == job.id
 
-            if job.running:
+            if job.kind == "edit":
+                # A change asked in a project chat: shown in that chat.
+                icon = "✏️" if job.running else ("✅" if job.state == "done" else "⚠️")
+                label, callback, args = f"{icon} {_short(job.project_name, 26)}", open_finished_job, (job.id, job.project_name)
+                help_text = (
+                    f"Changing the project: {job.stage}" if job.running
+                    else "Change finished. Click to open the chat."
+                )
+            elif job.running:
                 label, callback, args = f"⏳ {_short(job.project_name, 26)}", open_job, (job.id,)
                 help_text = f"{job.stage} · {job.elapsed // 60}m {job.elapsed % 60:02d}s"
             elif job.state == "done":
@@ -1543,6 +1553,126 @@ def test_report_markdown(report):
     return "\n".join(lines)
 
 
+EDIT_WORDS = ["Reading the project", "Finding the cause", "Writing the changes",
+              "Testing", "Fixing"]
+
+
+def start_edit_job(project, project_dir, record, request):
+    """
+    Starts a change of an existing project, asked in its chat. Returns
+    False when the rate limit stops it (a warning is shown).
+    """
+
+    owner = current_user_id()
+
+    ok, reason, wait_seconds, slot_token = (
+        get_generation_limiter().try_acquire(owner)
+    )
+
+    if not ok:
+        with chat_bubble("user"):
+            st.markdown(request)
+        with chat_bubble("assistant"):
+            show_limit_warning(reason, wait_seconds)
+        return False
+
+    history = list(record.get("messages", []))
+    requirement = record.get("requirement")
+    api_key = _get_gemini_api_key()
+
+    append_message(record, "user", request)
+
+    def run(job):
+        job.on_stage("Loading the project")
+        coder = PHPVibeCoder(max_retries=3, api_key=api_key)
+        return coder.edit(
+            project_dir,
+            request,
+            history=history,
+            requirement=requirement,
+            on_progress=job.on_progress,
+            on_stage=job.on_stage,
+        )
+
+    def on_done(job):
+        latest = load_history(project) or record
+        append_message(latest, "assistant", edit_result_markdown(job.result))
+
+    def on_error(job):
+        get_generation_limiter().release(owner, slot_token)
+        latest = load_history(project) or record
+        append_message(
+            latest, "assistant",
+            f"⚠️ Could not change the project: `{job.error}`\n\n"
+            "Nothing was changed. Try again, or describe the change differently."
+        )
+
+    jobs.start(owner, request, project, None, run, on_done, on_error, kind="edit")
+
+    return True
+
+
+def edit_result_markdown(result):
+    """The chat answer after a change: what changed and the test result."""
+
+    result = result or {}
+    parts = [result.get("summary") or "Done."]
+
+    changed = result.get("changed") or []
+    deleted = result.get("deleted") or []
+
+    if not changed and not deleted:
+        return parts[0]
+
+    if changed:
+        parts.append("**Files changed:** " + ", ".join(f"`{name}`" for name in changed))
+    if deleted:
+        parts.append("**Files removed:** " + ", ".join(f"`{name}`" for name in deleted))
+
+    report = result.get("test_report") or {}
+
+    if result.get("validated"):
+        parts.append(
+            f"✅ Tested again: {report.get('total_files', 0)} PHP and "
+            f"{report.get('asset_files', 0)} JS/CSS/JSON files pass, and every page opens."
+        )
+    elif report and not report.get("php_available", True):
+        parts.append("PHP is not installed here, so the change was not tested.")
+    elif report:
+        failing = [r for r in report.get("results", []) if r.get("status") == "FAIL"]
+        lines = "\n".join(
+            f"- `{os.path.basename(r['file'])}`: {str(r.get('error'))[:160]}"
+            for r in failing[:5]
+        )
+        parts.append(f"⚠️ Some checks still fail:\n{lines}\n\nTell me and I will fix them.")
+
+    parts.append("Download the updated project with **📥 Download ZIP** above, and copy the files over your old ones.")
+
+    return "\n\n".join(parts)
+
+
+@st.fragment(run_every=1)
+def edit_status(job_id, thinking_markup):
+
+    job = jobs.get(job_id)
+
+    if job is None or not job.running:
+        if job is not None:
+            _seen_jobs().add(job_id)
+        st.rerun(scope="app")
+
+    st.markdown(thinking_markup, unsafe_allow_html=True)
+    st.caption(
+        f"{job.stage}…"
+        + (f" · {len(job.files)} file(s) written" if job.files else "")
+    )
+
+    if job.files:
+        st.markdown(" ".join(f"`✓ {name}`" for name in job.files))
+
+    st.caption("You can open other chats meanwhile. The project is updated when this ends.")
+
+
 def render_chat(project):
 
     project_dir = os.path.join(GENERATED_PROJECTS_DIR, project)
@@ -1585,7 +1715,26 @@ def render_chat(project):
     if len(messages) == 1:
         project_panel()
 
-    typed = st.chat_input(f"Ask anything about {project}…")
+    owner = current_user_id()
+    edit_job = next(
+        (
+            job for job in jobs.for_owner(owner, running_only=True)
+            if job.kind == "edit" and job.project_name == project
+        ),
+        None,
+    )
+
+    if edit_job:
+        # The change runs in the background; its answer is added to
+        # this chat when it ends, even if the user looks elsewhere.
+        with chat_bubble("assistant"):
+            edit_status(edit_job.id, thinking_html(EDIT_WORDS, "", elapsed=edit_job.elapsed))
+
+    typed = st.chat_input(
+        "Wait for the change to finish…" if edit_job
+        else f"Ask about {project}, or ask for a change (e.g. \"fix the login page\")…",
+        disabled=bool(edit_job),
+    )
 
     # ---------------- Run tests button ----------------
     if not typed and st.session_state.pop("pending_tests", False):
@@ -1609,6 +1758,11 @@ def render_chat(project):
     question = typed or st.session_state.pop("pending_question", None)
 
     if not question:
+        return
+
+    if wants_change(question):
+        if start_edit_job(project, project_dir, record, question):
+            st.rerun()
         return
 
     with chat_bubble("user"):

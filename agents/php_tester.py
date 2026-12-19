@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 
+from agents import file_checks
 from agents import page_checker
 
 
@@ -417,6 +418,11 @@ class PHPTester:
 
         pages_checked = self._check_pages(project_dir, results)
 
+        # JavaScript, CSS and JSON files (php -l does not see them; a
+        # cut-off .js file broke whole projects while PHP passed).
+        asset_results = file_checks.check_project(project_dir)
+        results.extend(asset_results)
+
         passed = sum(
             1 for result in results
             if result["status"] == "PASS"
@@ -436,6 +442,7 @@ class PHPTester:
             "project_dir": str(project_dir),
             "php_available": php_available,
             "total_files": len(php_files),
+            "asset_files": len(asset_results),
             "pages_checked": pages_checked,
             "passed": passed,
             "failed": failed,
